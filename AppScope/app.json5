@@ -1,7 +1,7 @@
 {
   "app": {
-    "bundleName": "org.chinatextbook.study",
-    "vendor": "chinatextbook",
+    "bundleName": "com.razor.h.study",
+    "vendor": "Razor",
     "versionCode": 1000000,
     "versionName": "0.1.0",
     "icon": "$media:app_icon",
