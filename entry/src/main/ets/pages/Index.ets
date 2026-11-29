@@ -1,6 +1,6 @@
 // 应用根（MainShell）：种子安装 → 载入进度/设置 → 底部 Tab + 路由栈 + 全局结算弹层。
 import { ConfigurationConstant } from '@kit.AbilityKit';
-import { C, CONTENT_MAX_W, F, W, alpha } from '../design/Theme';
+import { C, CONTENT_MAX_W, WIDE_CONTENT_MAX_W, NAV_RAIL_MIN_W, F, W } from '../design/Theme';
 import { SeedInstaller } from '../services/DataLoader';
 import { AppEnv } from '../services/Files';
 import { AssetDownloader } from '../services/AssetDownloader';
@@ -10,7 +10,7 @@ import { AudioPlayer, SFXEngine } from '../services/Audio';
 import { Haptics } from '../services/Feedback';
 import { ChunkyButton, DuoIcon, ModalCard } from '../components/Kit';
 import { Mascot } from '../components/Mascot';
-import { AppTab, BottomTabBar } from '../components/Widgets';
+import { AppTab, AppTabBar } from '../components/Widgets';
 import { AppRoute, Router } from '../features/Router';
 import { Onboarding } from '../features/Onboarding';
 import { LearnHome, BookListPage, BookDetailPage, UnitGuidePage, JumpTestPage } from '../features/Books';
@@ -29,6 +29,7 @@ import { LearnerPicker, LearnersPage, ParentOverviewPage } from '../features/Fam
 @ComponentV2
 struct Index {
   @Local tab: AppTab = 'learn';
+  @Local useRail: boolean = false;
   @Local ready: boolean = false;
   /** 弹层可见性用 @Local 镜像——实测 @Trace 直读在此页不触发重建，会导致弹窗卡死关不掉。 */
   @Local rewardDismissed: boolean = false;
@@ -173,6 +174,30 @@ struct Index {
   }
 
   @Builder
+  tabBar() {
+    AppTabBar({ active: this.tab, vertical: this.useRail, onSelect: (t: AppTab) => {
+      this.router.clear(false);
+      this.tab = t;
+    } })
+  }
+
+  private routeMaxWidth(route: AppRoute): number {
+    switch (route.name) {
+      case 'bookList':
+      case 'bookDetail':
+      case 'lesson':
+      case 'stories':
+      case 'reading':
+      case 'cards':
+      case 'achievements':
+      case 'parent':
+        return WIDE_CONTENT_MAX_W;
+      default:
+        return CONTENT_MAX_W;
+    }
+  }
+
+  @Builder
   pageMap(name: string, param: Object) {
     NavDestination() {
       Stack() {
@@ -181,7 +206,7 @@ struct Index {
         }
         .width('100%')
         .height('100%')
-        .constraintSize({ maxWidth: CONTENT_MAX_W })
+        .constraintSize({ maxWidth: this.routeMaxWidth(param as AppRoute) })
       }
       .width('100%')
       .height('100%')
@@ -288,7 +313,7 @@ struct Index {
   }
 
   build() {
-    // 自绘栈导航：底层 Tab 壳 + 路由页全屏覆盖（按 routes 顺序叠放，栈顶在最上）。
+    // 主导航在窗口较宽时移至左边；同一棵 Tab 内容和路由栈保留滚动及答题状态。
     Stack() {
       if (!this.ready) {
         Column({ space: 16 }) {
@@ -303,20 +328,27 @@ struct Index {
       } else {
         ForEach([this.themeRev], (rev: number) => {
           Navigation(this.router.stack) {
-            Column() {
-              Column() {
-                this.tabBody()
+            Row() {
+              if (this.useRail) {
+                this.tabBar()
               }
-              .width('100%')
-              .constraintSize({ maxWidth: CONTENT_MAX_W })
-              .layoutWeight(1)
-
-              BottomTabBar({
-                active: this.tab, onSelect: (t: AppTab) => {
-                  this.router.clear(false);
-                  this.tab = t;
+              Column() {
+                Stack() {
+                  Column() {
+                    this.tabBody()
+                  }
+                  .width('100%')
+                  .height('100%')
+                  .constraintSize({ maxWidth: this.tab === 'league' ? CONTENT_MAX_W : WIDE_CONTENT_MAX_W })
                 }
-              })
+                .width('100%')
+                .layoutWeight(1)
+                if (!this.useRail) {
+                  this.tabBar()
+                }
+              }
+              .height('100%')
+              .layoutWeight(1)
             }
             .width('100%')
             .height('100%')
@@ -346,5 +378,8 @@ struct Index {
     .width('100%')
     .height('100%')
     .backgroundColor(C.bg)
+    .onAreaChange((_oldArea: Area, area: Area) => {
+      this.useRail = Number(area.width) >= NAV_RAIL_MIN_W;
+    })
   }
 }

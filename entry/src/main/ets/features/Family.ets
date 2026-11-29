@@ -1,6 +1,6 @@
 // 多孩子：头像 / 家长密码弹层 / 「谁在学习？」/ 孩子档案页 / 家长总览页 / 导入归属弹层。
 import { LengthMetrics } from '@kit.ArkUI';
-import { C, F, R, W, alpha } from '../design/Theme';
+import { C, CATALOG_GRID, F, R, W, alpha } from '../design/Theme';
 import { Economy } from '../domain/Economy';
 import { BackupEnvelope } from '../domain/Backup';
 import {
@@ -738,9 +738,13 @@ export struct ParentOverviewPage {
         if (this.unlocked) {
           Scroll() {
             Column({ space: 12 }) {
-              ForEach(this.summaries, (s: LearnerSummary) => {
-                this.card(s)
-              }, (s: LearnerSummary) => `${s.profile.id}-${s.dailyGoal}-${s.todayXp}`)
+              GridRow(CATALOG_GRID) {
+                ForEach(this.summaries, (s: LearnerSummary) => {
+                  GridCol() {
+                    this.card(s)
+                  }
+                }, (s: LearnerSummary) => `${s.profile.id}-${s.dailyGoal}-${s.todayXp}`)
+              }
               SmallChunkyButton({ label: '导出全家存档', icon: 'share', bgColor: C.primary, shadowColor: C.primaryDark,
                 onTap: () => this.exportAll() })
               if (this.msg.length > 0) {

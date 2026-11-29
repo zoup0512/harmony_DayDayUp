@@ -1,5 +1,5 @@
 // 课外故事与课文跟读 (StoriesView / StoryReaderView / PassageReader / FollowUpQuiz 的鸿蒙版)。
-import { C, F, R, S, W, alpha } from '../design/Theme';
+import { C, CATALOG_GRID, F, R, S, W, alpha } from '../design/Theme';
 import { Economy } from '../domain/Economy';
 import { readingId, ReadingKind } from '../domain/Catalog';
 import { renderMathText } from '../domain/MathText';
@@ -49,33 +49,38 @@ export struct StoriesPage {
       TitleBar({ title: '课外故事', onBack: () => Router.shared.pop() })
       Scroll() {
         Column({ space: 12 }) {
-          ForEach(this.stories(), (s: Story) => {
-            Row({ space: 12 }) {
-              IconBadge('books', C.beetle, 44, 20)
-              Column({ space: 2 }) {
-                Text(s.title).fontSize(F.body).fontWeight(W.bold).fontColor(C.ink).maxLines(2)
-                Text(`第 ${s.unitNumber} 单元 · ${s.unitTitle}`).fontSize(F.micro).fontWeight(W.bold)
-                  .fontColor(C.inkMuted).maxLines(1)
-              }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
+          GridRow(CATALOG_GRID) {
+            ForEach(this.stories(), (s: Story) => {
+              GridCol() {
+                Row({ space: 12 }) {
+                  IconBadge('books', C.beetle, 44, 20)
+                  Column({ space: 2 }) {
+                    Text(s.title).fontSize(F.body).fontWeight(W.bold).fontColor(C.ink).maxLines(2)
+                    Text(`第 ${s.unitNumber} 单元 · ${s.unitTitle}`).fontSize(F.micro).fontWeight(W.bold)
+                      .fontColor(C.inkMuted).maxLines(1)
+                  }
+                  .alignItems(HorizontalAlign.Start)
+                  .layoutWeight(1)
 
-              if (this.store.isReadingCompleted('story', s.id)) {
-                DuoIcon({ name: 'checkCircle', sz: 20, color: C.primary })
-              } else {
-                DuoIcon({ name: 'chevronRight', sz: 18, color: C.inkSofter })
+                  if (this.store.isReadingCompleted('story', s.id)) {
+                    DuoIcon({ name: 'checkCircle', sz: 20, color: C.primary })
+                  } else {
+                    DuoIcon({ name: 'chevronRight', sz: 18, color: C.inkSofter })
+                  }
+                }
+                .padding(14)
+                .width('100%')
+                .backgroundColor(C.surface)
+                .borderRadius(R.card)
+                .border({ width: 2, color: C.border, radius: R.card })
+                .onClick(() => {
+                  Haptics.tap();
+                  Router.shared.push(AppRoute.item('storyReader', s.bookId, s.id));
+                })
               }
-            }
-            .padding(14)
-            .width('100%')
-            .backgroundColor(C.surface)
-            .borderRadius(R.card)
-            .border({ width: 2, color: C.border, radius: R.card })
-            .onClick(() => {
-              Haptics.tap();
-              Router.shared.push(AppRoute.item('storyReader', s.bookId, s.id));
-            })
-          }, (s: Story) => `${s.id}-${this.rev}`)
+            }, (s: Story) => `${s.id}-${this.rev}`)
+          }
+          .width('100%')
           Blank().height(30)
         }
         .padding({ left: 16, right: 16, top: 8 })
@@ -399,32 +404,37 @@ export struct PassagesPage {
       TitleBar({ title: '课文跟读', onBack: () => Router.shared.pop() })
       Scroll() {
         Column({ space: 12 }) {
-          ForEach(this.passages(), (p: Passage) => {
-            Row({ space: 12 }) {
-              IconBadge('textAlign', C.secondary, 44, 20)
-              Column({ space: 2 }) {
-                Text(p.title).fontSize(F.body).fontWeight(W.bold).fontColor(C.ink).maxLines(2)
-                Text(`${p.sentences.length} 句`).fontSize(F.micro).fontWeight(W.bold).fontColor(C.inkMuted)
-              }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
+          GridRow(CATALOG_GRID) {
+            ForEach(this.passages(), (p: Passage) => {
+              GridCol() {
+                Row({ space: 12 }) {
+                  IconBadge('textAlign', C.secondary, 44, 20)
+                  Column({ space: 2 }) {
+                    Text(p.title).fontSize(F.body).fontWeight(W.bold).fontColor(C.ink).maxLines(2)
+                    Text(`${p.sentences.length} 句`).fontSize(F.micro).fontWeight(W.bold).fontColor(C.inkMuted)
+                  }
+                  .alignItems(HorizontalAlign.Start)
+                  .layoutWeight(1)
 
-              if (this.store.isReadingCompleted('listen', p.id)) {
-                DuoIcon({ name: 'checkCircle', sz: 20, color: C.primary })
-              } else {
-                DuoIcon({ name: 'chevronRight', sz: 18, color: C.inkSofter })
+                  if (this.store.isReadingCompleted('listen', p.id)) {
+                    DuoIcon({ name: 'checkCircle', sz: 20, color: C.primary })
+                  } else {
+                    DuoIcon({ name: 'chevronRight', sz: 18, color: C.inkSofter })
+                  }
+                }
+                .padding(14)
+                .width('100%')
+                .backgroundColor(C.surface)
+                .borderRadius(R.card)
+                .border({ width: 2, color: C.border, radius: R.card })
+                .onClick(() => {
+                  Haptics.tap();
+                  Router.shared.push(AppRoute.item('passageReader', p.bookId, p.id));
+                })
               }
-            }
-            .padding(14)
-            .width('100%')
-            .backgroundColor(C.surface)
-            .borderRadius(R.card)
-            .border({ width: 2, color: C.border, radius: R.card })
-            .onClick(() => {
-              Haptics.tap();
-              Router.shared.push(AppRoute.item('passageReader', p.bookId, p.id));
-            })
-          }, (p: Passage) => `${p.id}-${this.rev}`)
+            }, (p: Passage) => `${p.id}-${this.rev}`)
+          }
+          .width('100%')
           Blank().height(30)
         }
         .padding({ left: 16, right: 16, top: 8 })

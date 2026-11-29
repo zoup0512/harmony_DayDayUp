@@ -293,22 +293,6 @@ export struct CardAlbumPage {
     return this.units.filter((u: UnitSet) => this.guardianUnlocked(u)).length;
   }
 
-  private rows(u: UnitSet): PathLessonMeta[][] {
-    const out: PathLessonMeta[][] = [];
-    for (let i = 0; i < u.lessons.length; i += 3) {
-      out.push(u.lessons.slice(i, i + 3));
-    }
-    return out;
-  }
-
-  private blanks(row: PathLessonMeta[]): number[] {
-    const out: number[] = [];
-    for (let i = row.length; i < 3; i++) {
-      out.push(i);
-    }
-    return out;
-  }
-
   private openDetail(m: PathLessonMeta): void {
     if (this.store.cardTier(m.id) <= 0) {
       Haptics.tap();
@@ -384,21 +368,19 @@ export struct CardAlbumPage {
 
       this.guardianChip(u)
 
-      ForEach(this.rows(u), (row: PathLessonMeta[]) => {
-        Row({ space: 10 }) {
-          ForEach(row, (m: PathLessonMeta) => {
-            Column() {
-              KnowledgeCardView({ title: m.title, caption: `第 ${m.unitNumber} 单元`, tier: this.store.cardTier(m.id) })
-            }
-            .layoutWeight(1)
-            .onClick(() => this.openDetail(m))
-          }, (m: PathLessonMeta) => `${m.id}-${this.store.cardTier(m.id)}`)
-          ForEach(this.blanks(row), (i: number) => {
-            Blank().layoutWeight(1)
-          }, (i: number) => `b${i}`)
-        }
-        .width('100%')
-      }, (row: PathLessonMeta[]) => row.map((m: PathLessonMeta) => m.id).join(','))
+      GridRow({
+        columns: { xs: 3, sm: 4, md: 6 },
+        gutter: 10,
+        breakpoints: { value: ['500vp', '760vp'], reference: BreakpointsReference.ComponentSize }
+      }) {
+        ForEach(u.lessons, (m: PathLessonMeta) => {
+          GridCol() {
+            KnowledgeCardView({ title: m.title, caption: `第 ${m.unitNumber} 单元`, tier: this.store.cardTier(m.id) })
+          }
+          .onClick(() => this.openDetail(m))
+        }, (m: PathLessonMeta) => `${m.id}-${this.store.cardTier(m.id)}`)
+      }
+      .width('100%')
     }
     .alignItems(HorizontalAlign.Start)
     .width('100%')

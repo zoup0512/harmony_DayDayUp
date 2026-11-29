@@ -1,5 +1,5 @@
 // 我的 / 成就 / 设置（ProfileView / AchievementsView / SettingsView）。
-import { C, F, R, S, W, alpha } from '../design/Theme';
+import { C, CATALOG_GRID, F, R, S, W, alpha } from '../design/Theme';
 import { Economy } from '../domain/Economy';
 import { Achievement, Achievements, Cosmetics } from '../domain/Catalog';
 import { daysBetween, todayString } from '../domain/Dates';
@@ -133,7 +133,7 @@ export struct ProfileTab {
   }
 
   @Builder
-  profileContents() {
+  learningStats() {
     Row({ space: 8 }) {
       Mascot({ mood: 'happy', sz: 70, allowsTap: true, illustrated: true })
       Column({ space: 2 }) {
@@ -200,7 +200,10 @@ export struct ProfileTab {
     }
 
     DailyQuestsCard()
+  }
 
+  @Builder
+  profileLinks() {
     CardBox() {
       Row({ space: 12 }) {
         IconBadge('rosette', C.bee, 44, 20)
@@ -323,10 +326,18 @@ export struct ProfileTab {
         Scroll(this.scroller) {
           Column() {
             ForEach([this.rev], (r: number) => {
-              Column({ space: 14 }) {
-                this.profileContents()
+              GridRow(CATALOG_GRID) {
+                GridCol() {
+                  Column({ space: 14 }) {
+                    this.learningStats()
+                  }.width('100%')
+                }
+                GridCol() {
+                  Column({ space: 14 }) {
+                    this.profileLinks()
+                  }.width('100%')
+                }
               }
-              .width('100%')
             }, (r: number) => `${r}`)
           }
           .width('100%')
@@ -419,9 +430,13 @@ export struct AchievementsPage {
       TitleBar({ title: '成就', onBack: () => Router.shared.pop() })
       Scroll() {
         Column({ space: 10 }) {
-          ForEach(Achievements.all, (a: Achievement) => {
-            this.row(a)
-          }, (a: Achievement) => `${a.id}-${this.rev}`)
+          GridRow(CATALOG_GRID) {
+            ForEach(Achievements.all, (a: Achievement) => {
+              GridCol() {
+                this.row(a)
+              }
+            }, (a: Achievement) => `${a.id}-${this.rev}`)
+          }
           Blank().height(30)
         }
         .padding({ left: 16, right: 16, top: 10 })

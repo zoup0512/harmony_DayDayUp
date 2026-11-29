@@ -1,5 +1,5 @@
 // 做题主流程（LessonRunnerView.swift + IntroCardView.swift）。
-import { C, F, R, S, W, alpha, Motion } from '../design/Theme';
+import { C, CONTENT_MAX_W, F, R, S, W, alpha, Motion } from '../design/Theme';
 import { Economy } from '../domain/Economy';
 import { decideMood, decideReaction, MascotTriggerContext, pickBubble, pickRandom } from '../domain/Catalog';
 import { gradeAnswer, instructionText } from '../domain/Grade';
@@ -724,40 +724,47 @@ export struct LessonRunner {
       Column() {
         this.header()
         Scroll() {
-          Column({ space: S.xl }) {
-            Column({ space: S.m }) {
-              this.slotBanner(q)
-              Row({ space: 8 }) {
-                Text(instructionText(q.type)).fontSize(F.subhead).fontWeight(W.heavy).fontColor(C.ink).layoutWeight(1)
-                Text(`第 ${this.questionNumber(q)} / ${this.total} 题`)
-                  .fontSize(F.micro).fontWeight(W.bold).fontColor(C.inkMuted)
-                  .padding({ left: 9, right: 9, top: 4, bottom: 4 }).backgroundColor(C.surfaceAlt).borderRadius(16)
+          GridRow({
+            columns: 12, gutter: { x: 24, y: S.xl },
+            breakpoints: { value: ['760vp'], reference: BreakpointsReference.ComponentSize }
+          }) {
+            GridCol({ span: { xs: 12, sm: 5 } }) {
+              Column({ space: S.m }) {
+                this.slotBanner(q)
+                Row({ space: 8 }) {
+                  Text(instructionText(q.type)).fontSize(F.subhead).fontWeight(W.heavy).fontColor(C.ink).layoutWeight(1)
+                  Text(`第 ${this.questionNumber(q)} / ${this.total} 题`)
+                    .fontSize(F.micro).fontWeight(W.bold).fontColor(C.inkMuted)
+                    .padding({ left: 9, right: 9, top: 4, bottom: 4 }).backgroundColor(C.surfaceAlt).borderRadius(16)
+                }
+                .width('100%')
+                Row({ space: 10 }) {
+                  Text(renderMathText(q.question)).fontSize(stemFontSize(q.question)).fontWeight(W.bold).fontColor(C.ink)
+                    .lineHeight(stemFontSize(q.question) * 1.4).layoutWeight(1)
+                  TTSButton({ path: q.audio?.question })
+                }
+                .width('100%')
+                .alignItems(VerticalAlign.Top)
+                if (this.lessonId === 'g1up-u1-kp2' && q.type === 'choice' &&
+                  q.question.trim() === '桌上有3个杯子和3个盖子，杯子和盖子的数量关系是？') {
+                  Image($r('app.media.lesson_cup_pairs')).width('100%').height(130).objectFit(ImageFit.Contain)
+                    .backgroundColor(C.tone('lesson_figure_bg')).borderRadius(R.card)
+                    .border({ width: 1, color: C.rewardBorder, radius: R.card }).clip(true)
+                    .accessibilityText('三个盖子和三个杯子，上下各成一对')
+                }
               }
-              .width('100%')
-              Row({ space: 10 }) {
-                Text(renderMathText(q.question)).fontSize(stemFontSize(q.question)).fontWeight(W.bold).fontColor(C.ink)
-                  .lineHeight(stemFontSize(q.question) * 1.4).layoutWeight(1)
-                TTSButton({ path: q.audio?.question })
-              }
-              .width('100%')
-              .alignItems(VerticalAlign.Top)
+              .margin({ top: 6 })
             }
-            .margin({ top: 6 })
-
-            if (this.lessonId === 'g1up-u1-kp2' && q.type === 'choice' &&
-              q.question.trim() === '桌上有3个杯子和3个盖子，杯子和盖子的数量关系是？') {
-              Image($r('app.media.lesson_cup_pairs')).width('100%').height(130).objectFit(ImageFit.Contain)
-                .backgroundColor(C.tone('lesson_figure_bg')).borderRadius(R.card)
-                .border({ width: 1, color: C.rewardBorder, radius: R.card }).clip(true)
-                .accessibilityText('三个盖子和三个杯子，上下各成一对')
+            GridCol({ span: { xs: 12, sm: 7 } }) {
+              QuestionRenderer({
+                question: q, answer: this.answer, phase: this.phase, isCorrect: this.isCorrect,
+                qKey: `${q.id}-${this.index}`, onAnswer: (a: string) => {
+                  this.answer = a;
+                }
+              })
             }
-            QuestionRenderer({
-              question: q, answer: this.answer, phase: this.phase, isCorrect: this.isCorrect,
-              qKey: `${q.id}-${this.index}`, onAnswer: (a: string) => {
-                this.answer = a;
-              }
-            })
           }
+          .width('100%')
           .padding({ left: 20, right: 20, bottom: 24 })
         }
         .layoutWeight(1)
@@ -765,12 +772,19 @@ export struct LessonRunner {
         .scrollBar(BarState.Off)
 
         if (this.phase === 'checked') {
-          this.feedbackPanel(q)
+          Scroll() {
+            this.feedbackPanel(q)
+          }
+          .width('100%')
+          .constraintSize({ maxWidth: CONTENT_MAX_W, maxHeight: '60%' })
+          .scrollBar(BarState.Auto)
         } else {
           Column() {
             ChunkyButton({ label: '检查', variant: this.answer.trim().length === 0 ? 'disabled' : 'primary',
               onTap: () => this.check(q) })
           }
+          .width('100%')
+          .constraintSize({ maxWidth: CONTENT_MAX_W })
           .padding({ left: 20, right: 20, top: 14, bottom: 28 })
           .backgroundColor(C.bg)
         }
@@ -1240,6 +1254,7 @@ export struct IntroCard {
       .border({ width: { top: 1 }, color: C.border })
     }
     .width('100%')
+    .constraintSize({ maxWidth: CONTENT_MAX_W })
     .height('100%')
     .backgroundColor(C.bg)
   }

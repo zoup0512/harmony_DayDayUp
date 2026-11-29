@@ -451,16 +451,20 @@ export struct ModalCard {
   build() {
     Stack() {
       Column().width('100%').height('100%').backgroundColor('#8C000000').onClick(() => this.onBackdrop())
-      Column({ space: 14 }) {
-        this.content()
+      Scroll() {
+        Column({ space: 14 }) {
+          this.content()
+        }
+        .width('100%')
+        .padding(24)
+        .alignItems(HorizontalAlign.Center)
       }
-      .padding(24)
       .width('86%')
-      .constraintSize({ maxWidth: this.maxW })
+      .constraintSize({ maxWidth: this.maxW, maxHeight: '92%' })
       .backgroundColor(C.surface)
       .borderRadius(R.large)
       .border({ width: 2, color: C.border, radius: R.large })
-      .alignItems(HorizontalAlign.Center)
+      .clip(true)
     }
     .width('100%')
     .height('100%')

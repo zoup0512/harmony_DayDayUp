@@ -1,5 +1,5 @@
 // 学习主页 + 课本选择/详情 + 单元知识手册 + 跳级测试（Home / BookList / BookDetail / UnitGuide / JumpTest）。
-import { C, F, R, S, W, alpha, unitColors } from '../design/Theme';
+import { C, CATALOG_GRID, CONTENT_MAX_W, F, R, S, W, alpha, unitColors } from '../design/Theme';
 import { Economy } from '../domain/Economy';
 import { Chest, pathLessonMetas, priorLessonMetas } from '../domain/Catalog';
 import { Jump, JumpQuestionSource, JumpSampledQuestion } from '../domain/Seeded';
@@ -14,7 +14,7 @@ import { Haptics } from '../services/Feedback';
 import { CardBox, ChunkyButton, DuoIcon, IconBadge, Pill, ProgressBar, TitleBar } from '../components/Kit';
 import { Mascot } from '../components/Mascot';
 import { ChestModal } from '../components/Effects';
-import { BookDownloadCard, DailyGoalRing } from '../components/Widgets';
+import { BookDownloadCard, DailyGoalRing, DailyQuestsCard, WeeklyReportCard } from '../components/Widgets';
 import { buildPathNodes, PathMap, PathMapNode } from '../components/PathMap';
 import { AppRoute, RouteName, Router } from './Router';
 import { QuestionPhase, QuestionRenderer, stemFontSize } from './Questions';
@@ -115,6 +115,7 @@ export struct LearnHome {
   @Local nodes: PathMapNode[] = [];
   @Local book: Book | null = null;
   @Local chestId: string = '';
+  @Local contentWidth: number = 0;
   @Local showSwitch: boolean = false;
   @Local mStreak: number = 0;
   @Local mGems: number = 0;
@@ -287,11 +288,6 @@ export struct LearnHome {
           .onClick(() => {
             this.showSwitch = true;
           })
-          .bindSheet(this.showSwitch, this.bookPicker(), {
-            height: SheetSize.LARGE, dragBar: true, backgroundColor: C.bg, onDisappear: () => {
-              this.showSwitch = false;
-            }
-          })
       }
       .width('100%')
       .padding({ left: 16, right: 16, top: 10, bottom: 10 })
@@ -307,12 +303,13 @@ export struct LearnHome {
         this.showSwitch = false;
       } })
     }
+    .width('100%')
+    .height('100%')
   }
 
-  build() {
-    Stack() {
-      Column() {
-      this.topBar()
+  @Builder
+  learningPath() {
+    Column() {
       this.bookHeader()
       if (this.book === null) {
         Column({ space: 16 }) {
@@ -349,8 +346,50 @@ export struct LearnHome {
         }).layoutWeight(1)
       }
     }
+    .height('100%')
+    .layoutWeight(1)
+  }
+
+  build() {
+    Stack() {
+      Column() {
+        this.topBar()
+        Row() {
+          this.learningPath()
+          if (this.contentWidth >= 760) {
+            Scroll() {
+              Column() {
+                ForEach([this.mRev], (rev: number) => {
+                  Column({ space: 16 }) {
+                    DailyQuestsCard()
+                    WeeklyReportCard()
+                  }
+                  .width('100%')
+                }, (rev: number) => `${rev}`)
+              }
+              .width('100%')
+              .padding(16)
+            }
+            .width('36%')
+            .constraintSize({ maxWidth: 380 })
+            .height('100%')
+            .align(Alignment.Top)
+            .border({ width: { left: 1 }, color: C.border })
+          }
+        }
+        .width('100%')
+        .layoutWeight(1)
+      }
       .width('100%')
       .height('100%')
+      .accessibilityLevel(this.chestId.length > 0 ? 'no-hide-descendants' : 'auto')
+      .bindSheet(this.showSwitch, this.bookPicker(), {
+        preferType: this.contentWidth >= 600 ? SheetType.CENTER : undefined,
+        width: this.contentWidth >= 600 ? Math.min(880, this.contentWidth - 32) : undefined,
+        height: SheetSize.LARGE, dragBar: true, backgroundColor: C.bg, onDisappear: () => {
+          this.showSwitch = false;
+        }
+      })
 
       if (this.chestId.length > 0) {
         ChestModal({
@@ -367,6 +406,9 @@ export struct LearnHome {
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((_oldArea: Area, area: Area) => {
+      this.contentWidth = Number(area.width);
+    })
   }
 }
 
@@ -462,14 +504,20 @@ export struct BookListBody {
                   })
               }, (g: number) => `${g}`)
             }
-            .padding({ left: 16, top: 12, bottom: 4 })
+            .padding({ top: 12, bottom: 4 })
           }
+          .scrollable(ScrollDirection.Horizontal)
           .scrollBar(BarState.Off)
           .align(Alignment.Start)
 
-          ForEach(this.books(), (b: Book) => {
-            this.bookRow(b)
-          }, (b: Book) => `${b.id}-${this.store.activeBookId}`)
+          GridRow(CATALOG_GRID) {
+            ForEach(this.books(), (b: Book) => {
+              GridCol() {
+                this.bookRow(b)
+              }
+            }, (b: Book) => `${b.id}-${this.store.activeBookId}`)
+          }
+          .width('100%')
 
           Blank().height(30)
         }
@@ -561,18 +609,30 @@ export struct BookDetailPage {
             BookDownloadCard({ bookId: this.route.bookId })
           } else {
             Text('单元').fontSize(F.caption).fontWeight(W.bold).fontColor(C.inkMuted).width('100%')
-            ForEach(this.outlineData?.units ?? [], (u: Unit) => {
-              this.unitRow(u.unit_number, u.title, u.knowledge_points.length)
-            }, (u: Unit) => `${u.unit_number}`)
+            GridRow(CATALOG_GRID) {
+              ForEach(this.outlineData?.units ?? [], (u: Unit) => {
+                GridCol() {
+                  this.unitRow(u.unit_number, u.title, u.knowledge_points.length)
+                }
+              }, (u: Unit) => `${u.unit_number}`)
+            }
+            .width('100%')
             if ((this.book()?.hasPassages ?? false) || (this.book()?.hasStories ?? false)) {
               Text('延伸阅读').fontSize(F.caption).fontWeight(W.bold).fontColor(C.inkMuted).width('100%')
                 .margin({ top: 4 })
-              if (this.book()?.hasPassages ?? false) {
-                this.linkRow('textAlign', '课文跟读', 'reading')
+              GridRow(CATALOG_GRID) {
+                if (this.book()?.hasPassages ?? false) {
+                  GridCol() {
+                    this.linkRow('textAlign', '课文跟读', 'reading')
+                  }
+                }
+                if (this.book()?.hasStories ?? false) {
+                  GridCol() {
+                    this.linkRow('books', '课外故事', 'stories')
+                  }
+                }
               }
-              if (this.book()?.hasStories ?? false) {
-                this.linkRow('books', '课外故事', 'stories')
-              }
+              .width('100%')
             }
           }
           Blank().height(24)
@@ -593,7 +653,10 @@ export struct BookDetailPage {
           this.store.setActiveBook(b.id);
           Haptics.success();
           Router.shared.clear();
-        } }).padding({ left: 20, right: 20, top: 12, bottom: 28 })
+        } })
+          .width('100%')
+          .constraintSize({ maxWidth: CONTENT_MAX_W })
+          .padding({ left: 20, right: 20, top: 12, bottom: 28 })
       }
     }
     .width('100%')

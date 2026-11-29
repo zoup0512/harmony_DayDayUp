@@ -1,6 +1,6 @@
 // 错题本 / 复习做题 / 本地联赛 / 商店（ReviewTab / LeagueView / ShopView）。
 import { curves } from '@kit.ArkUI';
-import { C, F, R, S, W, alpha } from '../design/Theme';
+import { C, CATALOG_GRID, CONTENT_MAX_W, F, R, S, W, alpha } from '../design/Theme';
 import { Economy, SRS } from '../domain/Economy';
 import { formatCountdown, weekdayLabel } from '../domain/Dates';
 import { CosmeticItem, Cosmetics, rarityColor, rarityLabel } from '../domain/Catalog';
@@ -139,9 +139,13 @@ export struct ReviewTab {
         Column({ space: 12 }) {
           if (this.store.sealedChests.length > 0) {
             Text('心魔录').fontSize(F.subhead).fontWeight(W.heavy).fontColor(C.ink).width('100%')
-            ForEach(this.store.sealedChests, (c: SealedChest) => {
-              this.chestRow(c)
-            }, (c: SealedChest) => `${c.id}-${c.demons.filter((d: DemonState) => Remedy.isSubdued(d)).length}`)
+            GridRow(CATALOG_GRID) {
+              ForEach(this.store.sealedChests, (c: SealedChest) => {
+                GridCol() {
+                  this.chestRow(c)
+                }
+              }, (c: SealedChest) => `${c.id}-${c.demons.filter((d: DemonState) => Remedy.isSubdued(d)).length}`)
+            }
           }
           if (this.store.progress.mistakesBank.length === 0 && this.store.sealedChests.length === 0) {
             Column({ space: 14 }) {
@@ -149,25 +153,38 @@ export struct ReviewTab {
               Text('还没有错题，太棒了！').fontSize(F.heading).fontWeight(W.heavy).fontColor(C.ink)
               Text('做错的题会自动收集到这里复习').fontSize(F.caption).fontColor(C.inkMuted)
             }
+            .width('100%')
             .margin({ top: 80 })
           } else if (this.store.progress.mistakesBank.length > 0) {
             if (this.store.dueMistakes.length > 0) {
               Text('今天到期').fontSize(F.subhead).fontWeight(W.heavy).fontColor(C.ink).width('100%')
-              ForEach(this.store.dueMistakes, (e: MistakeEntry) => {
-                this.entryRow(e)
-              }, (e: MistakeEntry) => `${e.lessonId}-${e.question.id}-${e.nextReviewDate}`)
+              GridRow(CATALOG_GRID) {
+                ForEach(this.store.dueMistakes, (e: MistakeEntry) => {
+                  GridCol() {
+                    this.entryRow(e)
+                  }
+                }, (e: MistakeEntry) => `${e.lessonId}-${e.question.id}-${e.nextReviewDate}`)
+              }
             }
             if (this.restEntries().length > 0) {
               Text('稍后复习').fontSize(F.caption).fontWeight(W.bold).fontColor(C.inkMuted).width('100%')
-              ForEach(this.restEntries(), (e: MistakeEntry) => {
-                this.entryRow(e)
-              }, (e: MistakeEntry) => `${e.lessonId}-${e.question.id}`)
+              GridRow(CATALOG_GRID) {
+                ForEach(this.restEntries(), (e: MistakeEntry) => {
+                  GridCol() {
+                    this.entryRow(e)
+                  }
+                }, (e: MistakeEntry) => `${e.lessonId}-${e.question.id}`)
+              }
             }
             if (this.store.graduatedMistakes.length > 0) {
               Text('已掌握').fontSize(F.caption).fontWeight(W.bold).fontColor(C.inkMuted).width('100%')
-              ForEach(this.store.graduatedMistakes.slice(0, 30), (e: MistakeEntry) => {
-                this.entryRow(e)
-              }, (e: MistakeEntry) => `g-${e.lessonId}-${e.question.id}`)
+              GridRow(CATALOG_GRID) {
+                ForEach(this.store.graduatedMistakes.slice(0, 30), (e: MistakeEntry) => {
+                  GridCol() {
+                    this.entryRow(e)
+                  }
+                }, (e: MistakeEntry) => `g-${e.lessonId}-${e.question.id}`)
+              }
             }
           }
           Blank().height(30)
@@ -193,7 +210,10 @@ export struct ReviewTab {
             Haptics.tap();
             Router.shared.push(new AppRoute('reviewRunner'));
           }
-        }).padding({ left: 20, right: 20, top: 10, bottom: 16 })
+        })
+          .width('100%')
+          .constraintSize({ maxWidth: CONTENT_MAX_W })
+          .padding({ left: 20, right: 20, top: 10, bottom: 16 })
       }
       }
       .width('100%')
@@ -693,9 +713,13 @@ export struct ShopTab {
             })
 
           Text('装扮').fontSize(F.subhead).fontWeight(W.heavy).fontColor(C.ink).width('100%').margin({ top: 6 })
-          ForEach(Cosmetics.all(), (item: CosmeticItem) => {
-            this.cosmeticRow(item)
-          }, (item: CosmeticItem) => `${item.id}-${this.store.isOwned(item.id)}-${this.store.isEquipped(item.id)}`)
+          GridRow(CATALOG_GRID) {
+            ForEach(Cosmetics.all(), (item: CosmeticItem) => {
+              GridCol() {
+                this.cosmeticRow(item)
+              }
+            }, (item: CosmeticItem) => `${item.id}-${this.store.isOwned(item.id)}-${this.store.isEquipped(item.id)}`)
+          }
           Blank().height(24)
         }
         .padding({ left: 16, right: 16 })

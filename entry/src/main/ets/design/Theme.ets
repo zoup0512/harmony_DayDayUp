@@ -222,6 +222,13 @@ export class R {
 }
 
 export const CONTENT_MAX_W: number = 680;
+export const WIDE_CONTENT_MAX_W: number = 1120;
+export const NAV_RAIL_MIN_W: number = 600;
+export const CATALOG_GRID: GridRowOptions = {
+  columns: { xs: 1, sm: 2 },
+  gutter: 12,
+  breakpoints: { value: ['600vp'], reference: BreakpointsReference.ComponentSize }
+};
 
 export class S {
   static readonly xs: number = 4;
