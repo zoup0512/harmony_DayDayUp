@@ -105,6 +105,7 @@ export class SettingsStore {
   setMuted(v: boolean): void {
     this.isMuted = v;
     this.put(K_MUTED, v);
+    this.emit();
   }
 
   toggleMute(): void {

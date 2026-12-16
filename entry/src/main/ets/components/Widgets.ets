@@ -511,11 +511,26 @@ export struct TTSButton {
 
 @ComponentV2
 export struct MuteToggle {
-  settings: SettingsStore = SettingsStore.shared;
+  @Param tint: string = '';
+  private settings: SettingsStore = SettingsStore.shared;
+  @Local muted: boolean = false;
+  private unsubscribe: () => void = () => {};
+
+  aboutToAppear(): void {
+    this.muted = this.settings.isMuted;
+    this.unsubscribe = this.settings.onChange(() => {
+      this.muted = this.settings.isMuted;
+    });
+  }
+
+  aboutToDisappear(): void {
+    this.unsubscribe();
+  }
 
   build() {
     Stack() {
-      DuoIcon({ name: this.settings.isMuted ? 'speakerSlash' : 'speaker', sz: 20, color: C.primary })
+      SymbolGlyph(this.muted ? $r('sys.symbol.speaker_slash') : $r('sys.symbol.speaker_wave_2'))
+        .fontSize(22).fontColor([this.tint || C.primary])
     }
     .width(44)
     .height(44)
@@ -525,7 +540,7 @@ export struct MuteToggle {
         AudioPlayer.shared.stop();
       }
     })
-    .accessibilityText(this.settings.isMuted ? '取消静音' : '静音')
+    .accessibilityText(this.muted ? '取消静音' : '静音')
   }
 }
 
@@ -641,14 +656,16 @@ export struct ReadAllButton {
   }
 }
 
-export type AppTab = 'learn' | 'league' | 'review' | 'shop' | 'profile';
+export type AppTab = 'learn' | 'tools' | 'league' | 'review' | 'shop' | 'profile';
 
-export const ALL_TABS: AppTab[] = ['learn', 'league', 'review', 'shop', 'profile'];
+export const ALL_TABS: AppTab[] = ['learn', 'tools', 'league', 'review', 'shop', 'profile'];
 
 export function tabLabel(t: AppTab): string {
   switch (t) {
     case 'learn':
       return '学习';
+    case 'tools':
+      return '工具';
     case 'league':
       return '排行';
     case 'review':
@@ -664,6 +681,8 @@ function tabIcon(t: AppTab): string {
   switch (t) {
     case 'learn':
       return 'house';
+    case 'tools':
+      return 'tools';
     case 'league':
       return 'trophy';
     case 'review':

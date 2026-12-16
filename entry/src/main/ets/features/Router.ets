@@ -3,7 +3,7 @@ import { LessonRunResult } from '../models/Types';
 
 export type RouteName = 'bookList' | 'bookDetail' | 'lesson' | 'lessonResult' | 'review' | 'reviewRunner' |
   'achievements' | 'stories' | 'storyReader' | 'reading' | 'passageReader' | 'shop' | 'profile' | 'settings' |
-  'guide' | 'jumpTest' | 'remedy' | 'cards' | 'learners' | 'parent';
+  'guide' | 'jumpTest' | 'remedy' | 'cards' | 'learners' | 'parent' | 'oralPractice' | 'oralRun' | 'oralHistory';
 
 export class AppRoute {
   name: RouteName;
@@ -12,10 +12,18 @@ export class AppRoute {
   itemId: string = '';
   unitNumber: number = 0;
   grade: number = 0;
+  questionCount: number = 0;
   result: LessonRunResult | null = null;
 
   constructor(name: RouteName) {
     this.name = name;
+  }
+
+  static oralRun(topicId: string, count: number): AppRoute {
+    const route = new AppRoute('oralRun');
+    route.itemId = topicId;
+    route.questionCount = count;
+    return route;
   }
 
   static lesson(bookId: string, lessonId: string): AppRoute {
@@ -63,6 +71,7 @@ export class AppRoute {
       case 'lesson':
       case 'lessonResult':
       case 'reviewRunner':
+      case 'oralRun':
       case 'storyReader':
       case 'passageReader':
       case 'reading':

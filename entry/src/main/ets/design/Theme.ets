@@ -11,7 +11,8 @@ export type ToneName =
   'tab_bar_bg' | 'tab_active_ink' | 'reward_button_bg' | 'reward_button_fg' | 'path_locked_top' |
   'path_done_top' | 'path_locked_ledge' | 'path_done_ledge' | 'path_locked_icon' | 'path_done_icon' |
   'path_trail' | 'unit_banner_label' | 'unit_banner_title' | 'unit_banner_action' | 'unit_banner_chip' |
-  'unit_banner_gradient_end' | 'unit_banner_shadow' | 'lesson_figure_bg' | 'option_wrong_ink';
+  'unit_banner_gradient_end' | 'unit_banner_shadow' | 'lesson_figure_bg' | 'option_wrong_ink' |
+  'oral_paper' | 'oral_ink' | 'oral_hint' | 'oral_unit';
 
 const TONE_NAMES: ToneName[] = [
   'ink', 'ink_muted', 'ink_softer', 'bg', 'bg_softer', 'surface', 'surface_alt', 'border', 'study_header',
@@ -19,7 +20,8 @@ const TONE_NAMES: ToneName[] = [
   'reward_button_bg', 'reward_button_fg', 'path_locked_top', 'path_done_top', 'path_locked_ledge',
   'path_done_ledge', 'path_locked_icon', 'path_done_icon', 'path_trail', 'unit_banner_label',
   'unit_banner_title', 'unit_banner_action', 'unit_banner_chip', 'unit_banner_gradient_end',
-  'unit_banner_shadow', 'lesson_figure_bg', 'option_wrong_ink'
+  'unit_banner_shadow', 'lesson_figure_bg', 'option_wrong_ink',
+  'oral_paper', 'oral_ink', 'oral_hint', 'oral_unit'
 ];
 
 function argbToHex(v: number): string {
@@ -221,6 +223,7 @@ export class R {
   static readonly large: number = 20;
 }
 
+export const ORAL_GREEN: string = '#18C583';
 export const CONTENT_MAX_W: number = 680;
 export const WIDE_CONTENT_MAX_W: number = 1120;
 export const NAV_RAIL_MIN_W: number = 600;

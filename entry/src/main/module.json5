@@ -13,6 +13,9 @@
         "name": "ohos.permission.INTERNET"
       },
       {
+        "name": "ohos.permission.PRINT"
+      },
+      {
         "name": "ohos.permission.VIBRATE"
       },
       {

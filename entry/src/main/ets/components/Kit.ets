@@ -10,6 +10,8 @@ export function symbolRes(name: string): Resource | null {
   switch (name) {
     case 'house':
       return $r('sys.symbol.house_fill');
+    case 'tools':
+      return $r('sys.symbol.square_grid_2x2');
     case 'book':
       return $r('sys.symbol.book_pages_fill');
     case 'bag':
@@ -496,6 +498,8 @@ export struct CardBox {
 @ComponentV2
 export struct TitleBar {
   @Param title: string = '';
+  @Param sideWidth: number = 60;
+  @Param barColor: string = '';
   @Param showBack: boolean = true;
   @BuilderParam trailing: () => void = emptyBuilder;
   @Event onBack: () => void = () => {
@@ -519,7 +523,7 @@ export struct TitleBar {
             .accessibilityText('返回')
           }
         }
-        .width(60)
+        .width(this.sideWidth)
 
         Text(this.title)
           .fontSize(F.button)
@@ -532,16 +536,16 @@ export struct TitleBar {
         Row() {
           this.trailing()
         }
-        .width(60)
+        .width(this.sideWidth)
         .justifyContent(FlexAlign.End)
       }
       .width('100%')
       .height(52)
       .padding({ left: 4, right: 8 })
-      .border({ width: { bottom: 1 }, color: C.border })
+      .border({ width: { bottom: 1 }, color: this.barColor || C.border })
     }
     .width('100%')
-    .backgroundColor(C.bg)
+    .backgroundColor(this.barColor || C.bg)
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
   }
 }
@@ -549,6 +553,7 @@ export struct TitleBar {
 @ComponentV2
 export struct TabHeader {
   @Param title: string = '';
+  @Param transparent: boolean = false;
   @Param collapsed: boolean = false;
   @BuilderParam trailing: () => void = emptyBuilder;
 
@@ -571,7 +576,7 @@ export struct TabHeader {
       .animation({ curve: Motion.reveal() })
     }
     .width('100%')
-    .backgroundColor(C.bg)
+    .backgroundColor(this.transparent ? Color.Transparent : C.bg)
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
   }
 }

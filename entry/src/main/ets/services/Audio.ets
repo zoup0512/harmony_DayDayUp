@@ -267,7 +267,13 @@ export class SFXEngine {
   private ids: Map<string, number> = new Map<string, number>();
   private pending: Set<string> = new Set<string>();
 
+  private starting: boolean = false;
+
   async warmUp(): Promise<void> {
+    if (this.pool !== null || this.starting) {
+      return;
+    }
+    this.starting = true;
     try {
       this.pool = await media.createSoundPool(8, {
         usage: audio.StreamUsage.STREAM_USAGE_GAME,
@@ -276,6 +282,8 @@ export class SFXEngine {
     } catch (e) {
       console.warn(`[SFX] SoundPool unavailable ${JSON.stringify(e)}`);
       return;
+    } finally {
+      this.starting = false;
     }
     const names: SfxName[] = ['tap', 'correct', 'wrong', 'heartLoss', 'progressTick', 'complete', 'star', 'combo',
       'unlock', 'pairMatch', 'purchase', 'questClaim', 'chestOpen'];
@@ -304,10 +312,14 @@ export class SFXEngine {
         Files.writeBytes(path, wav);
       }
       const file = fs.openSync(path, fs.OpenMode.READ_ONLY);
-      const size = fs.statSync(path).size;
-      const id = await this.pool.load(file.fd, 0, size);
-      this.ids.set(key, id);
-      return id;
+      try {
+        const size = fs.statSync(path).size;
+        const id = await this.pool.load(file.fd, 0, size);
+        this.ids.set(key, id);
+        return id;
+      } finally {
+        fs.closeSync(file);
+      }
     } catch (e) {
       console.warn(`[SFX] load ${key} failed ${JSON.stringify(e)}`);
       return undefined;

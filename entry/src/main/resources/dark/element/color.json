@@ -32,6 +32,10 @@
     { "name": "unit_banner_gradient_end", "value": "#57472D" },
     { "name": "unit_banner_shadow", "value": "#382D1B" },
     { "name": "lesson_figure_bg", "value": "#3B3426" },
-    { "name": "option_wrong_ink", "value": "#FF8A8A" }
+    { "name": "option_wrong_ink", "value": "#FF8A8A" },
+    { "name": "oral_paper", "value": "#142329" },
+    { "name": "oral_ink", "value": "#FAFCFC" },
+    { "name": "oral_hint", "value": "#B4BFC4" },
+    { "name": "oral_unit", "value": "#63E1B1" }
   ]
 }

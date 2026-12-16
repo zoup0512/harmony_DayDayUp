@@ -19,6 +19,9 @@ import { LessonResultPage } from '../features/LessonResult';
 import { ReviewTab, ReviewRunner, LeagueTab, ShopTab } from '../features/ReviewLeagueShop';
 import { StoriesPage, StoryReaderPage, PassagesPage, PassageReaderPage } from '../features/Stories';
 import { ProfileTab, AchievementsPage, SettingsPage } from '../features/Profile';
+import { ToolsTab, OralPracticePage } from '../features/OralPractice';
+import { OralRunner } from '../features/OralRunner';
+import { OralHistoryPage } from '../features/OralResult';
 import { RemedyPage } from '../features/Remedy';
 import { CardAlbumPage } from '../features/Cards';
 import { League } from '../domain/Seeded';
@@ -162,6 +165,8 @@ struct Index {
   tabBody() {
     if (this.tab === 'learn') {
       LearnHome()
+    } else if (this.tab === 'tools') {
+      ToolsTab()
     } else if (this.tab === 'league') {
       LeagueTab()
     } else if (this.tab === 'review') {
@@ -230,6 +235,12 @@ struct Index {
         LessonResultPage({ route: route })
       } else if (route.name === 'reviewRunner') {
         ReviewRunner()
+      } else if (route.name === 'oralPractice') {
+        OralPracticePage()
+      } else if (route.name === 'oralRun') {
+        OralRunner({ route: route })
+      } else if (route.name === 'oralHistory') {
+        OralHistoryPage()
       } else if (route.name === 'achievements') {
         AchievementsPage()
       } else if (route.name === 'stories') {

@@ -18,6 +18,7 @@ import { ReminderContext, StreakReminders } from '../services/Feedback';
 import { SettingsStore } from './SettingsStore';
 import { WidgetSync } from '../services/WidgetSync';
 import { LearnerProfile, LearnerStore } from './LearnerStore';
+import { OralHistory } from './OralHistory';
 
 interface Prefs {
   selectedGrade: number;
@@ -1097,6 +1098,7 @@ export class ProgressStore {
   }
 
   resetProgress(): void {
+    OralHistory.clear(this.learnerId);
     this.pendingDailyReward = null;
     this.commit(freshProgress());
   }
