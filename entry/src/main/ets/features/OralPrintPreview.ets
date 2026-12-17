@@ -1,21 +1,29 @@
 import { fileUri } from '@kit.CoreFileKit';
 import { TitleBar } from '../components/Kit';
 import { C, ORAL_GREEN, W } from '../design/Theme';
+import { PrintedSheet } from '../domain/OralCorrection';
 import { fetchOralQuestions } from '../services/OralApi';
 import { printOralSheet, renderOralSheet, shareOralSheet } from '../services/OralPrint';
+import { CorrectionHistory } from '../stores/CorrectionHistory';
+import { LearnerStore } from '../stores/LearnerStore';
 
 @ComponentV2
 export struct OralPrintPreview {
-  @Require @Param topic: string;
-  @Require @Param sheetTitle: string;
-  @Require @Param count: number;
+  @Param topic: string = '';
+  @Param sheetTitle: string = '';
+  @Param count: number = 0;
+  @Param grade: number = 3;
+  @Param original: PrintedSheet | null = null;
   @Event onClose: () => void = () => {};
   @Local pages: string[] = [];
   @Local errorText: string = '';
   @Local exporting: boolean = false;
+  @Local sheet: PrintedSheet | null = null;
+  private learnerId: string = '';
   private closed: boolean = false;
 
   aboutToAppear(): void {
+    this.learnerId = LearnerStore.shared.activeId;
     this.load();
   }
 
@@ -26,12 +34,14 @@ export struct OralPrintPreview {
   private async load(): Promise<void> {
     this.errorText = '';
     try {
-      const questions = await fetchOralQuestions(this.topic, this.count);
+      const sheet = this.original ?? CorrectionHistory.newSheet(this.sheetTitle, this.grade,
+        await fetchOralQuestions(this.topic, this.count));
       if (this.closed) {
         return;
       }
-      const pages = await renderOralSheet(this.sheetTitle, questions);
+      const pages = await renderOralSheet(sheet.title, sheet.questions, sheet.code);
       if (!this.closed) {
+        this.sheet = sheet;
         this.pages = pages;
       }
     } catch (e) {
@@ -42,13 +52,20 @@ export struct OralPrintPreview {
   }
 
   private async exportSheet(pdf: boolean): Promise<void> {
-    if (this.exporting) {
+    const sheet = this.sheet;
+    if (this.exporting || !sheet || this.learnerId !== LearnerStore.shared.activeId) {
       return;
     }
     this.exporting = true;
+    // 在交给系统打印或分享前记下题单，避免切到后台后丢失原卷。
+    try {
+      CorrectionHistory.saveSheet(this.learnerId, sheet);
+    } catch (e) {
+      this.getUIContext().getPromptAction().showToast({ message: '原卷未能保存，之后只能使用普通批改' });
+    }
     try {
       if (pdf) {
-        await shareOralSheet(this.sheetTitle, this.pages);
+        await shareOralSheet(sheet.title + '-' + sheet.code, this.pages);
       } else {
         await printOralSheet(this.pages);
       }
@@ -70,12 +87,14 @@ export struct OralPrintPreview {
     Column() {
       TitleBar({ title: '打印预览', onBack: () => this.onClose() })
       if (this.pages.length > 0) {
+        Text('卷号 ' + this.sheet?.code + ' · 打印或导出后可在作业批改中选择原卷')
+          .fontColor(C.inkMuted).fontSize(13).padding({ left: 16, right: 16, top: 10 })
         Scroll() {
           Column({ space: 12 }) {
             ForEach(this.pages, (path: string, i: number) => {
               Image(fileUri.getUriFromPath(path)).objectFit(ImageFit.Contain)
                 .width('100%').aspectRatio(1654 / 2339).backgroundColor(Color.White)
-                .accessibilityText(`${this.sheetTitle} 第${i + 1}页`)
+                .accessibilityText(`${this.sheet?.title} 第${i + 1}页`)
             }, (path: string) => path)
           }.width('100%').padding(12).constraintSize({ maxWidth: 850 })
         }.width('100%').align(Alignment.Top).layoutWeight(1)

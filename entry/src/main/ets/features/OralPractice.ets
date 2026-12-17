@@ -1,5 +1,5 @@
-import { C, F, W, alpha, mix, ORAL_GREEN } from '../design/Theme';
-import { TabHeader, TitleBar } from '../components/Kit';
+import { C, F, W, alpha, ORAL_GREEN } from '../design/Theme';
+import { TitleBar } from '../components/Kit';
 import { OralSound } from './OralSound';
 import { OralPrintPreview } from './OralPrintPreview';
 import { DEFAULT_ORAL_BOOK, ORAL_EDITIONS, ORAL_GRADES, ORAL_TERMS, OralTopic, OralUnit, oralBookTitle } from '../domain/OralMath';
@@ -8,70 +8,6 @@ import { fetchOralBook } from '../services/OralApi';
 import { LearnerStore } from '../stores/LearnerStore';
 import { ORAL_COUNTS, OralHistory, OralSelection } from '../stores/OralHistory';
 import { AppRoute, Router } from './Router';
-
-@ComponentV2
-export struct ToolsTab {
-  @Local collapsed: boolean = false;
-  private scroller: Scroller = new Scroller();
-
-  @Builder
-  oralIcon() {
-    Stack() {
-      Row({ space: 2 }) {
-        Text('+').fontSize(16).fontWeight(W.heavy).fontColor(Color.White)
-        Text('−').fontSize(15).fontWeight(W.heavy).fontColor(Color.White)
-      }.translate({ y: -4 })
-      Path().commands(this.smile()).width(12).height(6)
-        .stroke(Color.White).strokeWidth(2).strokeLineCap(LineCapStyle.Round)
-        .fill(Color.Transparent).translate({ y: 6 })
-    }
-    .width(30).height(30).borderRadius(8)
-    .linearGradient({ angle: 145, colors: [['#4EDFAA', 0], ['#10BD7C', 0.52], ['#31D697', 1]] })
-  }
-
-  private smile(): string {
-    const p = this.getUIContext().vp2px(1);
-    return `M ${p} ${p} Q ${6 * p} ${9 * p} ${11 * p} ${p}`;
-  }
-
-  build() {
-    Column() {
-      TabHeader({ title: '工具', collapsed: this.collapsed, transparent: true })
-      Scroll(this.scroller) {
-        Column({ space: 16 }) {
-          Text('专项练习').fontSize(F.body).fontWeight(W.medium).fontColor(C.tone('oral_hint'))
-            .margin({ left: 4 })
-          Row({ space: 12 }) {
-            this.oralIcon()
-            Column({ space: 3 }) {
-              Text('口算练习').fontSize(16).fontWeight(W.bold).fontColor(C.tone('oral_ink'))
-              Text('计时巩固训练').fontSize(13).fontColor(C.tone('oral_hint'))
-            }
-            .alignItems(HorizontalAlign.Start)
-          }
-          .padding({ left: 16, right: 10, top: 18, bottom: 18 })
-          .constraintSize({ minWidth: 152, maxWidth: 240 }).width('48%')
-          .borderRadius(16).backgroundColor(C.surface)
-          .shadow({ radius: 18, offsetY: 3, color: '#080C1F29' })
-          .accessibilityGroup(true).accessibilityText('口算练习，计时巩固训练')
-          .onClick(() => {
-            Haptics.tap();
-            Router.shared.push(new AppRoute('oralPractice'));
-          })
-        }
-        .alignItems(HorizontalAlign.Start).width('100%').padding(16)
-      }
-      .layoutWeight(1).width('100%').align(Alignment.Top)
-      .onDidScroll(() => {
-        this.collapsed = this.scroller.currentOffset().yOffset > 12;
-      })
-    }
-    .width('100%').height('100%')
-    .linearGradient({ angle: 168, colors: [[mix('#94C6FF', C.surface, 0.12), 0],
-      [mix('#68F6D1', C.surface, 0.14), 0.13], [C.tone('oral_paper'), 0.33]] })
-    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
-  }
-}
 
 @ComponentV2
 export struct OralPracticePage {
@@ -377,6 +313,7 @@ export struct OralPracticePage {
       this.directory()
       if (this.printTitle.length > 0) {
         OralPrintPreview({ topic: this.expanded, sheetTitle: this.printTitle, count: this.count,
+          grade: Math.floor(this.book % 12 / 2) + 1,
           onClose: () => { this.printTitle = ''; } })
       }
     }.width('100%').height('100%')

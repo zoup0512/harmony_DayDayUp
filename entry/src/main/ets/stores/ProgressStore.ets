@@ -19,6 +19,10 @@ import { SettingsStore } from './SettingsStore';
 import { WidgetSync } from '../services/WidgetSync';
 import { LearnerProfile, LearnerStore } from './LearnerStore';
 import { OralHistory } from './OralHistory';
+import { StudyNotes } from './StudyNotes';
+import { SpeakingHistory } from './SpeakingHistory';
+import { TeacherHistory } from './TeacherHistory';
+import { CorrectionHistory } from './CorrectionHistory';
 
 interface Prefs {
   selectedGrade: number;
@@ -1099,6 +1103,10 @@ export class ProgressStore {
 
   resetProgress(): void {
     OralHistory.clear(this.learnerId);
+    StudyNotes.clear(this.learnerId);
+    SpeakingHistory.clear(this.learnerId);
+    TeacherHistory.clear(this.learnerId);
+    CorrectionHistory.clear(this.learnerId);
     this.pendingDailyReward = null;
     this.commit(freshProgress());
   }

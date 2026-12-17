@@ -6,22 +6,24 @@ import { image } from '@kit.ImageKit';
 import { pdfService } from '@kit.PDFKit';
 import { systemShare } from '@kit.ShareKit';
 import { dateKey } from '../domain/Dates';
+import { QUESTIONS_PER_PAGE } from '../domain/OralCorrection';
 import { OralQuestion } from '../domain/OralMath';
 import { AppEnv, Files } from './Files';
 
 const PAGE_W = 1654;
 const PAGE_H = 2339;
-const ROWS = 18;
+const COLUMNS = 2;
 const A4_W = 595;
 const A4_H = 842;
 
 function exerciseLine(q: OralQuestion): string {
-  const blank = q.comparison ? ' ○ ' : (q.inline ? '（　）' : ' =（　）');
+  // 比较符号写在小圆圈中容易被当成印刷笔画，统一预留完整书写区。
+  const blank = q.comparison || q.inline ? '（　　　）' : ' =（　　　）';
   return q.left + blank + q.right;
 }
 
 function drawSheet(ctx: OffscreenCanvasRenderingContext2D, title: string, questions: OralQuestion[],
-  page: number, pages: number, columns: number): void {
+  page: number, pages: number, code: string): void {
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, PAGE_W, PAGE_H);
   ctx.textAlign = 'left';
@@ -29,33 +31,37 @@ function drawSheet(ctx: OffscreenCanvasRenderingContext2D, title: string, questi
   ctx.font = 'bold 52px sans-serif';
   ctx.fillText(title, 92, 126, 800);
   ctx.font = '32px sans-serif';
-  ctx.fillText(`口算练习   共 ${questions.length} 题`, 92, 203);
+  ctx.fillText(`口算练习   共 ${questions.length} 题     卷号 ${code}`, 92, 203, 820);
   ctx.fillText('姓名 __________     班级 __________', 950, 120);
   ctx.fillText('用时 __________     得分 __________', 950, 200);
   ctx.fillRect(92, 253, PAGE_W - 184, 2);
   ctx.fillRect(92, PAGE_H - 150, PAGE_W - 184, 2);
   ctx.fillText(`第 ${page + 1} / ${pages} 页`, PAGE_W - 310, PAGE_H - 82);
 
-  const start = page * ROWS * columns;
-  const count = Math.min(ROWS * columns, questions.length - start);
-  const cell = (PAGE_W - 184) / columns;
+  const start = page * QUESTIONS_PER_PAGE;
+  const count = Math.min(QUESTIONS_PER_PAGE, questions.length - start);
+  const cell = (PAGE_W - 184) / COLUMNS;
+  const rowHeight = (PAGE_H - 455) / (QUESTIONS_PER_PAGE / COLUMNS);
   for (let i = 0; i < count; i++) {
     const q = questions[start + i];
-    const x = 92 + (i % columns) * cell;
-    const y = 360 + Math.floor(i / columns) * 104;
-    if (q.hint) {
+    const x = 92 + (i % COLUMNS) * cell;
+    const y = 360 + Math.floor(i / COLUMNS) * rowHeight;
+    ctx.font = 'bold 30px sans-serif';
+    ctx.fillStyle = '#444444';
+    ctx.fillText(String(start + i + 1) + '.', x, y, 66);
+    if (q.hint || q.comparison) {
       ctx.font = '24px sans-serif';
       ctx.fillStyle = '#555555';
-      ctx.fillText(q.hint, x, y - 42, cell - 22);
+      ctx.fillText(q.hint ?? '填入 >、< 或 =', x + 76, y - 42, cell - 98);
     }
     ctx.font = '37px sans-serif';
     ctx.fillStyle = '#111111';
-    ctx.fillText(exerciseLine(q), x, y, cell - 25);
+    ctx.fillText(exerciseLine(q), x + 76, y, cell - 101);
   }
 }
 
 // 预览、导出和打印共享这份画布快照，避免再次请求时换题。
-export async function renderOralSheet(title: string, questions: OralQuestion[]): Promise<string[]> {
+export async function renderOralSheet(title: string, questions: OralQuestion[], code: string): Promise<string[]> {
   const root = `${AppEnv.cacheDir()}/oral-print`;
   for (const name of Files.listNames(root)) {
     const path = root + '/' + name;
@@ -70,13 +76,12 @@ export async function renderOralSheet(title: string, questions: OralQuestion[]):
   const dir = root + '/' + Files.uuid();
   const ctx = new OffscreenCanvasRenderingContext2D(PAGE_W, PAGE_H, new RenderingContextSettings(true),
     LengthMetricsUnit.PX);
-  const columns = questions.some((q: OralQuestion): boolean => exerciseLine(q).length > 17) ? 3 : 4;
-  const pages = Math.ceil(questions.length / (ROWS * columns));
+  const pages = Math.ceil(questions.length / QUESTIONS_PER_PAGE);
   const files: string[] = [];
   const packer = image.createImagePacker();
   try {
     for (let i = 0; i < pages; i++) {
-      drawSheet(ctx, title, questions, i, pages, columns);
+      drawSheet(ctx, title, questions, i, pages, code);
       const pixel = ctx.getPixelMap(0, 0, PAGE_W, PAGE_H);
       try {
         const path = `${dir}/${i + 1}.png`;

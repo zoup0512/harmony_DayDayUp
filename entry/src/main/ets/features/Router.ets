@@ -3,7 +3,9 @@ import { LessonRunResult } from '../models/Types';
 
 export type RouteName = 'bookList' | 'bookDetail' | 'lesson' | 'lessonResult' | 'review' | 'reviewRunner' |
   'achievements' | 'stories' | 'storyReader' | 'reading' | 'passageReader' | 'shop' | 'profile' | 'settings' |
-  'guide' | 'jumpTest' | 'remedy' | 'cards' | 'learners' | 'parent' | 'oralPractice' | 'oralRun' | 'oralHistory';
+  'guide' | 'jumpTest' | 'remedy' | 'cards' | 'learners' | 'parent' | 'oralPractice' | 'oralRun' | 'oralHistory' |
+  'aiSolve' | 'aiTranslate' | 'aiWriting' | 'unitWriting' | 'aiNotes' | 'aiAccess' |
+  'aiCorrection' | 'aiSpeak' | 'aiTeacher';
 
 export class AppRoute {
   name: RouteName;

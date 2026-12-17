@@ -19,7 +19,14 @@ import { LessonResultPage } from '../features/LessonResult';
 import { ReviewTab, ReviewRunner, LeagueTab, ShopTab } from '../features/ReviewLeagueShop';
 import { StoriesPage, StoryReaderPage, PassagesPage, PassageReaderPage } from '../features/Stories';
 import { ProfileTab, AchievementsPage, SettingsPage } from '../features/Profile';
-import { ToolsTab, OralPracticePage } from '../features/OralPractice';
+import { OralPracticePage } from '../features/OralPractice';
+import { ToolsTab, AiAccessPage } from '../features/Tools';
+import { AiWritingPage } from '../features/AiWriting';
+import { AiSolvePage } from '../features/AiSolve';
+import { AiNotesPage } from '../features/AiNotes';
+import { AiTeacherPage } from '../features/AiTeacher';
+import { AiSpeakingPage } from '../features/AiSpeaking';
+import { AiCorrectionPage } from '../features/AiCorrection';
 import { OralRunner } from '../features/OralRunner';
 import { OralHistoryPage } from '../features/OralResult';
 import { RemedyPage } from '../features/Remedy';
@@ -235,6 +242,20 @@ struct Index {
         LessonResultPage({ route: route })
       } else if (route.name === 'reviewRunner') {
         ReviewRunner()
+      } else if (route.name === 'aiAccess') {
+        AiAccessPage()
+      } else if (route.name === 'aiSolve' || route.name === 'aiTranslate') {
+        AiSolvePage({ translateMode: route.name === 'aiTranslate', initialText: route.itemId })
+      } else if (route.name === 'aiWriting' || route.name === 'unitWriting') {
+        AiWritingPage({ unitMode: route.name === 'unitWriting' })
+      } else if (route.name === 'aiNotes') {
+        AiNotesPage()
+      } else if (route.name === 'aiTeacher') {
+        AiTeacherPage({ initialText: route.itemId, initialGrade: route.grade })
+      } else if (route.name === 'aiSpeak') {
+        AiSpeakingPage()
+      } else if (route.name === 'aiCorrection') {
+        AiCorrectionPage()
       } else if (route.name === 'oralPractice') {
         OralPracticePage()
       } else if (route.name === 'oralRun') {
