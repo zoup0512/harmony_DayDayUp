@@ -1,73 +1,21 @@
-// 口算手写：按字的包围盒归一化，按弧长取样，双向比较点集。无需联网或题目答案。
 export interface InkPoint {
   x: number;
   y: number;
 }
 
-const SAMPLE_COUNT = 32;
-const MAX_MATCH_COST = 0.105;
-const MAX_STROKES_PER_DIGIT = 3;
-
-function distanceSquared(a: InkPoint, b: InkPoint): number {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  return dx * dx + dy * dy;
-}
-
-class Glyph {
-  strokes: InkPoint[][];
+export class InkBounds {
   left: number = Infinity;
   right: number = -Infinity;
   top: number = Infinity;
   bottom: number = -Infinity;
-  length: number = 0;
-  points: InkPoint[] = [];
 
-  constructor(strokes: InkPoint[][]) {
-    this.strokes = strokes;
-    for (const stroke of strokes) {
-      for (const p of stroke) {
+  constructor(lines: InkPoint[][]) {
+    for (const line of lines) {
+      for (const p of line) {
         this.left = Math.min(this.left, p.x);
         this.right = Math.max(this.right, p.x);
         this.top = Math.min(this.top, p.y);
         this.bottom = Math.max(this.bottom, p.y);
-      }
-    }
-    if (this.height <= 0 || !Number.isFinite(this.height) || !Number.isFinite(this.width)) {
-      return;
-    }
-    // 横向放大设上限，避免把数字 1 的轻微抖动拉成曲线。
-    const scale = 0.7 / Math.max(this.width, this.height * 0.25);
-    const paths: InkPoint[][] = [];
-    for (const stroke of strokes) {
-      const path: InkPoint[] = [];
-      for (const p of stroke) {
-        const point: InkPoint = { x: (p.x - this.left - this.width / 2) * scale, y: (p.y - this.top) / this.height };
-        if (path.length > 0) {
-          this.length += Math.sqrt(distanceSquared(path[path.length - 1], point));
-        }
-        path.push(point);
-      }
-      paths.push(path);
-    }
-    this.resample(paths);
-  }
-
-  private resample(paths: InkPoint[][]): void {
-    // 抬笔的间隙不计入长度，慢写、快写和反向写得到相近的点集。
-    const step = this.length / SAMPLE_COUNT;
-    let next = step / 2;
-    for (const path of paths) {
-      for (let i = 1; i < path.length; i++) {
-        const a = path[i - 1];
-        const b = path[i];
-        const span = Math.sqrt(distanceSquared(a, b));
-        while (next < span) {
-          const t = next / span;
-          this.points.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-          next += step;
-        }
-        next -= span;
       }
     }
   }
@@ -81,185 +29,207 @@ class Glyph {
   }
 }
 
-// 样字用方格上的折线控制点表示，每对数为 (x, y)，可另起一笔。
-class Pattern {
-  symbol: string;
-  glyph: Glyph;
-
-  constructor(symbol: string, first: number[], second: number[] = []) {
-    this.symbol = symbol;
-    const paths: InkPoint[][] = [];
-    for (const line of [first, second]) {
-      const path: InkPoint[] = [];
-      for (let i = 0; i < line.length; i += 2) {
-        path.push({ x: line[i], y: line[i + 1] });
-      }
-      paths.push(path);
-    }
-    this.glyph = new Glyph(paths);
-  }
+// 笔尖落下或抬起时常伴随短小的误触。按最长笔画定阈值，保留 4、5、7 的短横。
+export function answerStrokes(ink: InkPoint[][]): InkPoint[][] {
+  const spans = ink.map((line: InkPoint[]): number => {
+    const box = new InkBounds([line]);
+    return line.length > 1 ? Math.hypot(box.width, box.height) : 0;
+  });
+  const limit = Math.max(4, Math.min(10, Math.max(...spans) * 0.06));
+  return ink.filter((_line: InkPoint[], i: number): boolean => spans[i] >= limit);
 }
 
-const DIGITS: Pattern[] = [
-  new Pattern('0', [4, 0, 1, 1, 0, 5, 1, 9, 4, 10, 6, 9, 7, 5, 6, 1, 4, 0]),
-  new Pattern('0', [6, 0, 3, 1, 1, 4, 0, 8, 1, 10, 4, 9, 6, 6, 7, 2, 6, 0]),
-  new Pattern('0', [0, 0, 7, 0, 7, 10, 0, 10, 0, 0]),
-  new Pattern('0', [3, 1, 1, 4, 0, 8, 1, 10, 3, 9, 3, 2, 2, 0, 1, 1]),
-  new Pattern('1', [0, 0, 0, 10]),
-  new Pattern('1', [0, 2, 1, 0, 1, 10]),
-  new Pattern('1', [0, 2, 3, 0, 3, 10]),
-  new Pattern('1', [0, 2, 3, 0, 3, 10], [0, 10, 6, 10]),
-  new Pattern('2', [0, 1, 2, 0, 4, 0, 5, 2, 0, 10, 8, 10]),
-  new Pattern('2', [0, 2, 2, 0, 5, 0, 7, 2, 6, 5, 0, 10, 7, 10]),
-  new Pattern('2', [0, 0, 5, 0, 6, 1, 5, 4, 1, 10, 8, 9]),
-  new Pattern('2', [3, 0, 5, 1, 5, 3, 0, 10, 3, 9, 7, 8]),
-  new Pattern('3', [0, 1, 2, 0, 5, 0, 7, 2, 6, 4, 3, 5, 6, 5, 7, 7, 6, 9, 3, 10, 0, 9]),
-  new Pattern('3', [0, 0, 6, 0, 6, 2, 2, 5, 6, 5, 7, 7, 5, 9, 0, 10]),
-  new Pattern('3', [0, 0, 7, 0, 0, 5, 7, 5, 0, 10]),
-  new Pattern('3', [0, 0, 7, 0, 7, 5, 0, 5, 7, 5, 7, 10, 0, 10]),
-  new Pattern('4', [5, 10, 5, 0, 0, 7, 7, 7]),
-  new Pattern('4', [4, 0, 0, 6, 7, 6], [5, 0, 5, 10]),
-  new Pattern('4', [0, 0, 0, 6, 7, 6], [5, 0, 5, 10]),
-  new Pattern('5', [7, 0, 1, 0, 0, 5, 3, 4, 6, 5, 7, 7, 6, 9, 3, 10, 0, 9]),
-  new Pattern('6', [6, 0, 3, 2, 1, 4, 0, 7, 1, 9, 3, 10, 6, 9, 7, 7, 6, 5, 3, 5, 0, 6]),
-  new Pattern('6', [6, 0, 2, 3, 0, 7, 1, 9, 3, 10, 6, 9, 7, 8, 6, 7, 3, 6, 0, 7]),
-  new Pattern('7', [0, 0, 7, 0, 2, 10]),
-  new Pattern('7', [0, 1, 5, 0, 3, 5, 2, 10]),
-  new Pattern('7', [0, 0, 7, 0, 2, 10], [2, 5, 6, 5]),
-  new Pattern('8', [3, 0, 1, 1, 1, 3, 7, 7, 6, 9, 3, 10, 0, 9, 0, 7, 6, 3, 6, 1, 3, 0]),
-  new Pattern('9', [7, 2, 2, 0, 0, 1, 1, 3, 3, 3, 6, 1, 4, 10]),
-  new Pattern('9', [7, 2, 5, 0, 2, 0, 0, 2, 1, 4, 3, 5, 5, 4, 7, 2, 7, 10]),
-  new Pattern('9', [6, 2, 4, 0, 1, 0, 0, 2, 1, 4, 3, 5, 6, 2, 5, 7, 2, 10]),
-  new Pattern('9', [6, 2, 4, 0, 1, 1, 0, 3, 1, 5, 4, 5, 6, 3, 6, 0, 6, 6, 4, 9, 1, 10]),
-  new Pattern('9', [7, 2, 3, 0, 1, 1, 0, 3, 2, 4, 4, 4, 6, 2, 6, 10])
-];
-
-const ANGLES: Pattern[] = [
-  new Pattern('<', [7, 0, 0, 5, 7, 10]),
-  new Pattern('>', [0, 0, 7, 5, 0, 10]),
-  new Pattern('<', [7, 0, 0, 3, 7, 10]),
-  new Pattern('<', [7, 0, 0, 7, 7, 10]),
-  new Pattern('>', [0, 0, 7, 3, 0, 10]),
-  new Pattern('>', [0, 0, 7, 7, 0, 10])
-];
-
-function rmsGap(source: InkPoint[], target: InkPoint[]): number {
-  let total = 0;
-  for (const p of source) {
-    let nearest = Infinity;
-    for (const q of target) {
-      nearest = Math.min(nearest, distanceSquared(p, q));
-    }
-    // 有区域偏离样字超过字高的四分之一，不让其余重合部分掩盖它。
-    if (nearest > 0.25 * 0.25) {
-      return Infinity;
-    }
-    total += nearest;
-  }
-  return Math.sqrt(total / source.length);
-}
-
-class Match {
+export interface DigitReading {
   text: string;
-  cost: number;
-
-  constructor(text: string = '', cost: number = Infinity) {
-    this.text = text;
-    this.cost = cost;
-  }
+  confidence: number;
 }
 
-function match(glyph: Glyph, patterns: Pattern[]): Match {
-  const best = new Match();
-  if (glyph.points.length === 0) {
-    return best;
-  }
-  for (const pattern of patterns) {
-    const sample = pattern.glyph;
-    const gap = (rmsGap(glyph.points, sample.points) + rmsGap(sample.points, glyph.points)) / 2;
-    // 形状相似时再看总笔长，降低重复描画、乱划的得分。
-    const cost = gap + 0.03 * Math.abs(glyph.length - sample.length);
-    if (cost < best.cost && cost < MAX_MATCH_COST) {
-      best.text = pattern.symbol;
-      best.cost = cost;
-    }
-  }
-  return best;
-}
+const GRID = 10;
+const FEATURES = GRID * GRID + 1;
+const HIDDEN = 64;
+const CLASSES = 11; // 0–9 和非数字笔迹
+const QUANTIZATION = 32;
 
-function compareSign(parts: Glyph[]): string {
-  if (parts.length === 1) {
-    return match(parts[0], ANGLES).text;
-  }
-  if (parts.length !== 2) {
-    return '';
-  }
-  const a = parts[0];
-  const b = parts[1];
-  // 等号允许两横略有倾斜，但需横向重叠且上下分开。
-  if (a.height < 0.3 * a.width && b.height < 0.3 * b.width) {
-    const overlap = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-    const gap = Math.abs(a.top + a.bottom - b.top - b.bottom) / 2;
-    return overlap >= Math.min(a.width, b.width) / 2 && gap > (a.height + b.height) / 2 ? '=' : '';
-  }
-  return match(new Glyph([a.strokes[0], b.strokes[0]]), ANGLES).text;
-}
-
-function sharesColumn(a: Glyph, b: Glyph): boolean {
-  // 4、9 的竖笔有时只挨到前一笔的边缘；两个宽字则允许少量交叠。
-  if (a.width < 0.2 * a.height || b.width < 0.2 * b.height) {
-    return a.right + 0.06 * Math.min(a.height, b.height) >= b.left;
-  }
-  return a.right - b.left >= 0.25 * Math.min(a.width, b.width);
-}
-
-function matchDigit(glyph: Glyph): Match {
-  if (glyph.points.length === 0 || glyph.width > 1.5 * glyph.height) {
-    return new Match();
-  }
-  // 轻微弯曲或倾斜的短直笔，横向归一化后容易与 7 混淆。
-  if (glyph.strokes.length === 1 && ((glyph.width < 0.16 * glyph.height && glyph.length < 1.6) ||
-    (glyph.width < 0.4 * glyph.height && glyph.length < 1.32))) {
-    return new Match('1', 0.015);
-  }
-  return match(glyph, DIGITS);
-}
-
-/** 比较题只识别单个符号。数字题只要有一位无法识别，整次返回空串。 */
-export function recognizeInk(strokes: InkPoint[][], comparison: boolean): string {
-  const parts: Glyph[] = [];
+// 将线段投影到 10×10 的网格。取到附近格点的最大覆盖度，不受快写和慢写的采样密度影响。
+function rasterize(strokes: InkPoint[][], box: InkBounds): Float32Array {
+  const features = new Float32Array(FEATURES);
+  const scaleX = 8 / Math.max(box.width, box.height * 0.46);
+  const scaleY = 8 / box.height;
+  const center = (box.left + box.right) / 2;
   for (const stroke of strokes) {
-    if (stroke.some((p: InkPoint): boolean => p.x !== stroke[0].x || p.y !== stroke[0].y)) {
-      parts.push(new Glyph([stroke]));
+    for (let i = 1; i < stroke.length; i++) {
+      const a = stroke[i - 1];
+      const b = stroke[i];
+      const x = 4.5 + (a.x - center) * scaleX;
+      const y = 0.5 + (a.y - box.top) * scaleY;
+      const dx = (b.x - a.x) * scaleX;
+      const dy = (b.y - a.y) * scaleY;
+      const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) * 8));
+      for (let step = 0; step <= steps; step++) {
+        const u = x + dx * step / steps;
+        const v = y + dy * step / steps;
+        const col = Math.floor(u);
+        const row = Math.floor(v);
+        for (let cx = col; cx <= col + 1; cx++) {
+          for (let cy = row; cy <= row + 1; cy++) {
+            const index = cy * GRID + cx;
+            const coverage = (1 - Math.abs(u - cx)) * (1 - Math.abs(v - cy));
+            features[index] = Math.max(features[index], coverage);
+          }
+        }
+      }
     }
   }
-  if (comparison) {
-    return compareSign(parts);
-  }
+  features[GRID * GRID] = Math.min(box.width / box.height, 1.5);
+  return features;
+}
 
-  // 一位可有多笔（如 4、5），相邻两位也会交叠。保留每个前缀代价最小的完整切分。
-  parts.sort((a: Glyph, b: Glyph): number => a.left - b.left);
-  const results: Match[] = [new Match('', 0)];
-  for (let end = 1; end <= parts.length; end++) {
-    const best = new Match();
-    const group: InkPoint[][] = [];
-    for (let start = end - 1; start >= 0 && start >= end - MAX_STROKES_PER_DIGIT; start--) {
-      if (start + 1 < end && !sharesColumn(parts[start], parts[start + 1])) {
-        break;
-      }
-      group.push(parts[start].strokes[0]);
-      if (results[start].cost === Infinity) {
-        continue;
-      }
-      const digit = matchDigit(group.length === 1 ? parts[start] : new Glyph(group));
-      // 多笔合写的误差按笔数加权，每拆出一位也有少量代价。
-      const total = results[start].cost + digit.cost * (group.length + 1) / 2 + 0.025;
-      if (total < best.cost) {
-        best.cost = total;
-        best.text = results[start].text + digit.text;
+// oral-digits.json 中每层按输出节点存储权重，随后是该层偏置。
+function dense(input: Float32Array, weights: number[], offset: number, count: number): Float32Array {
+  const result = new Float32Array(count);
+  const bias = offset + input.length * count;
+  for (let i = 0; i < count; i++) {
+    let sum = weights[bias + i];
+    for (let j = 0; j < input.length; j++) {
+      sum += input[j] * weights[offset++];
+    }
+    result[i] = sum / QUANTIZATION;
+  }
+  return result;
+}
+
+// 斜写的 0 和 8 常混淆，沿字高中段横切。0 的两侧始终分离，8 在腰部交叉。
+function openCenter(line: InkPoint[], box: InkBounds): boolean {
+  for (const ratio of [0.4, 0.5, 0.6]) {
+    const y = box.top + box.height * ratio;
+    let left = Infinity;
+    let right = -Infinity;
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1];
+      const b = line[i];
+      if ((a.y < y) !== (b.y < y)) {
+        const x = a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y);
+        left = Math.min(left, x);
+        right = Math.max(right, x);
       }
     }
-    results.push(best);
+    if (right - left < box.width * 0.4) {
+      return false;
+    }
   }
-  return results[parts.length].text;
+  return true;
+}
+
+// 瘦长的 6 在网格上可能只剩一竖。检查末尾是否绕回，与下半段形成闭环。
+function lowerLoop(line: InkPoint[], box: InkBounds): boolean {
+  const end = line[line.length - 1];
+  if (box.width < box.height * 0.12 || end.y < box.top + box.height * 0.60 ||
+    line[0].y > box.top + box.height * 0.25) {
+    return false;
+  }
+  let area = 0;
+  for (let i = line.length - 2; i >= 0; i--) {
+    const a = line[i];
+    const b = line[i + 1];
+    if (a.y < box.top + box.height / 2) {
+      break;
+    }
+    area += (a.x - end.x) * (b.y - end.y) - (b.x - end.x) * (a.y - end.y);
+    if (Math.abs(area) > box.width * box.height * 0.14 &&
+      Math.hypot(a.x - end.x, a.y - end.y) < box.height * 0.13) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function classify(strokes: InkPoint[][], weights: number[]): DigitReading {
+  const box = new InkBounds(strokes);
+  if (box.height < 5 || box.width > 1.65 * box.height) {
+    return { text: '', confidence: 0 };
+  }
+  const pixels = rasterize(strokes, box);
+  const hidden = dense(pixels, weights, 0, HIDDEN);
+  for (let i = 0; i < hidden.length; i++) {
+    hidden[i] = Math.max(0, hidden[i]);
+  }
+  const scores = dense(hidden, weights, (FEATURES + 1) * HIDDEN, CLASSES);
+  let best = 0;
+  for (let i = 1; i < scores.length; i++) {
+    if (scores[i] > scores[best]) {
+      best = i;
+    }
+  }
+  if (best === 10) {
+    return { text: '', confidence: 0 };
+  }
+  if (best === 1 && strokes.length === 1 && lowerLoop(strokes[0], box)) {
+    return { text: '6', confidence: 0.92 };
+  }
+  if ((best === 8 || best === 0) && strokes.length === 1 && Math.abs(scores[0] - scores[8]) < 8 &&
+    openCenter(strokes[0], box)) {
+    return { text: '0', confidence: 0.98 };
+  }
+  let total = 0;
+  for (const score of scores) {
+    total += Math.exp(score - scores[best]);
+  }
+  return { text: best.toString(), confidence: 1 / total };
+}
+
+function sharesColumn(a: InkBounds, b: InkBounds): boolean {
+  const overlap = a.right - b.left;
+  if (a.width < a.height * 0.2 || b.width < b.height * 0.2) {
+    return overlap >= -0.06 * Math.min(a.height, b.height);
+  }
+  return overlap >= Math.min(a.width, b.width) * 0.25;
+}
+
+// 相邻两位的收笔、起笔偶尔交叠。只在中心横向分离且两笔各自能独立成字时分开。
+function readGroup(group: InkPoint[][], weights: number[]): DigitReading {
+  const together = classify(group, weights);
+  if (group.length !== 2 || together.text === '4' || together.text === '9') {
+    return together;
+  }
+  const a = new InkBounds([group[0]]);
+  const b = new InkBounds([group[1]]);
+  const span = Math.max(a.width, b.width);
+  if (a.right - b.left > 0.35 * span || Math.min(a.height, b.height) < Math.max(a.height, b.height) * 0.46) {
+    return together;
+  }
+  const first = classify([group[0]], weights);
+  const second = classify([group[1]], weights);
+  const confidence = Math.min(first.confidence, second.confidence);
+  if (confidence < 0.96) {
+    return together;
+  }
+  return { text: first.text + second.text, confidence: confidence };
+}
+
+// 横向独立的笔画各占一位；同列的笔画合并后再识别，允许先写竖再补横。
+export function readDigits(strokes: InkPoint[][], weights: number[]): DigitReading {
+  if (strokes.length === 0 || weights.length !== (FEATURES + 1) * HIDDEN + (HIDDEN + 1) * CLASSES) {
+    return { text: '', confidence: 0 };
+  }
+  const boxes = strokes.map((line: InkPoint[]): InkBounds => new InkBounds([line]));
+  const order = strokes.map((_line: InkPoint[], i: number): number => i);
+  order.sort((a: number, b: number): number => boxes[a].left - boxes[b].left);
+  const groups: InkPoint[][][] = [];
+  let previous: InkBounds | undefined = undefined;
+  for (const i of order) {
+    const box = boxes[i];
+    if (!previous || !sharesColumn(previous, box)) {
+      groups.push([]);
+    }
+    groups[groups.length - 1].push(strokes[i]);
+    previous = box;
+  }
+  let text = '';
+  let confidence = 1;
+  for (const group of groups) {
+    const digit = readGroup(group, weights);
+    text += digit.text;
+    confidence = Math.min(confidence, digit.confidence);
+  }
+  return { text: confidence > 0 ? text : '', confidence: confidence };
 }

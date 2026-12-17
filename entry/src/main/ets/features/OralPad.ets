@@ -1,5 +1,6 @@
 import { C, W, alpha, ORAL_GREEN } from '../design/Theme';
-import { InkPoint, recognizeInk } from '../domain/OralInk';
+import { InkPoint, answerStrokes } from '../domain/OralInk';
+import { recognizeAnswer } from '../services/OralRecognition';
 import { oralTime } from '../stores/OralHistory';
 
 export type PadMode = 'ink' | 'draft' | 'keys';
@@ -24,13 +25,20 @@ export struct OralPad {
   private finger: number = -1;
   private usingMouse: boolean = false;
   private readTimer: number = -1;
+  private revision: number = 0;
   private typed: string = '';
   @Local hasInk: boolean = false;
   @Local hint: string = '';
   @Local compact: boolean = false;
 
   aboutToDisappear(): void {
+    this.cancelRead();
+  }
+
+  // 续写、擦除、切题或离开后，之前发出的 OCR 结果失效。
+  private cancelRead(): void {
     clearTimeout(this.readTimer);
+    this.revision++;
   }
 
   private get lines(): InkPoint[][] {
@@ -47,7 +55,7 @@ export struct OralPad {
 
   @Monitor('mode', 'paused', 'locked')
   refresh(): void {
-    clearTimeout(this.readTimer);
+    this.cancelRead();
     this.finger = -1;
     this.hint = '';
     if (this.locked) {
@@ -63,7 +71,7 @@ export struct OralPad {
   }
 
   private resetInput(): void {
-    clearTimeout(this.readTimer);
+    this.cancelRead();
     this.finger = -1;
     this.hint = '';
     if (this.mode === 'draft') {
@@ -137,16 +145,20 @@ export struct OralPad {
       if (!touch) {
         return;
       }
-      clearTimeout(this.readTimer);
-      this.hint = '';
+      if (this.hint.length > 0) {
+        this.resetInput();
+      } else {
+        this.cancelRead();
+      }
       this.usingMouse = event.source === SourceType.Mouse;
       this.finger = touch.id;
       this.lines.push([]);
       this.addPoint(touch.x, touch.y);
       this.hasInk = true;
     } else if (this.finger !== -1 && event.type !== TouchType.Down) {
-      const touch = event.changedTouches.find((t: TouchObject): boolean => t.id === this.finger) ??
-        (event.type === TouchType.Move ? event.touches.find((t: TouchObject): boolean => t.id === this.finger) : undefined);
+      const changed = event.changedTouches.find((t: TouchObject): boolean => t.id === this.finger);
+      const touch = event.type === TouchType.Move ?
+        (event.touches.find((t: TouchObject): boolean => t.id === this.finger) ?? changed) : changed;
       if (!touch) {
         return;
       }
@@ -171,19 +183,32 @@ export struct OralPad {
     if (this.mode !== 'ink' || this.ink.length === 0) {
       return;
     }
-    this.readTimer = setTimeout(() => {
-      const text = recognizeInk(this.ink, this.comparison);
-      if (text.length === 0) {
-        this.onPreview('');
-        this.hint = '没认清，请重写或用键盘输入';
-      } else if (text.length < this.digitCount) {
-        // 多位数中途停笔，先预览，留时间继续写。
-        this.onPreview(text);
-        this.readTimer = setTimeout(() => this.onAnswer(text, this.ink), 1600);
-      } else {
-        this.onAnswer(text, this.ink);
-      }
-    }, 760);
+    const revision = this.revision;
+    this.readTimer = setTimeout(() => this.readAnswer(revision), 820);
+  }
+
+  private async readAnswer(revision: number): Promise<void> {
+    const lines = answerStrokes(this.ink);
+    if (lines.length === 0) {
+      this.resetInput();
+      return;
+    }
+    const text = await recognizeAnswer(lines, this.comparison);
+    if (revision !== this.revision || this.locked || this.paused || this.mode !== 'ink' || this.finger !== -1) {
+      return;
+    }
+    if (text.length === 0) {
+      this.onPreview('');
+      // 等号和分笔数字可能还没写完，给孩子留出落下一笔的时间。
+      this.readTimer = setTimeout(() => {
+        this.hint = '没认清，请直接重写';
+      }, 1000);
+    } else if (text.length < this.digitCount) {
+      this.onPreview(text);
+      this.readTimer = setTimeout(() => this.onAnswer(text, lines), 2400);
+    } else {
+      this.onAnswer(text, lines);
+    }
   }
 
   private pressKey(text: string): void {
