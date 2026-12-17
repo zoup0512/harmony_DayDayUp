@@ -69,7 +69,7 @@ async function ocrDigits(lines: InkPoint[][], box: InkBounds): Promise<string> {
     const result = await textRecognition.recognizeText({ pixelMap: pixelMap },
       { isDirectionDetectionSupported: false });
     const digits = result.value.normalize('NFKC').replace(/\s/g, '');
-    return /^[0-9]{1,5}$/.test(digits) ? digits : '';
+    return /^[0-9]{1,6}$/.test(digits) ? digits : '';
   } catch (error) {
     return '';
   } finally {

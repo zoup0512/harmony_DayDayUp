@@ -55,6 +55,19 @@ function detuned(events: SynthEvent[], cents: number = 7, gain: number = 0.32): 
 
 function buildEvents(name: string): SynthEvent[] {
   switch (name) {
+    case 'oralLoop': {
+      // 每小节四拍，一低音配三个舒缓的分解和弦音。
+      const notes = [
+        48, 64, 67, 72, 45, 64, 69, 67, 41, 60, 64, 65, 43, 62, 67, 69,
+        48, 67, 72, 76, 45, 72, 69, 64, 41, 65, 69, 72, 43, 67, 62, 59
+      ];
+      return notes.map((note: number, i: number): SynthEvent => {
+        const duration = Math.min(i % 4 === 0 ? 2.3 : 1.6, (notes.length - i) * 0.6 - 0.02);
+        const tone = ev(i * 0.6, duration, 440 * Math.pow(2, (note - 69) / 12), 0.09);
+        tone.attack = 0.04;
+        return tone;
+      });
+    }
     case 'correct': {
       const bells = [ev(0, 0.42, 739.99, 0.30, 3.01, 180), ev(0.11, 0.55, 932.33, 0.34, 3.01, 200),
         ev(0.11, 0.35, 1864.66, 0.08, 4.5, 60)];

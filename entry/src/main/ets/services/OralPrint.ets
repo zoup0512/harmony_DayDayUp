@@ -1,74 +1,61 @@
 import { LengthMetricsUnit } from '@kit.ArkUI';
 import { print } from '@kit.BasicServicesKit';
 import { fileIo as fs, fileUri } from '@kit.CoreFileKit';
+import { uniformTypeDescriptor as utd } from '@kit.ArkData';
 import { image } from '@kit.ImageKit';
+import { pdfService } from '@kit.PDFKit';
+import { systemShare } from '@kit.ShareKit';
+import { dateKey } from '../domain/Dates';
 import { OralQuestion } from '../domain/OralMath';
 import { AppEnv, Files } from './Files';
 
-// A4，200 dpi。固定像素尺寸，避免画布随手机屏幕密度成倍放大。
 const PAGE_W = 1654;
 const PAGE_H = 2339;
-const MAX_ROWS = 15;
+const ROWS = 18;
+const A4_W = 595;
+const A4_H = 842;
 
-async function renderPages(dir: string, title: string, questions: OralQuestion[]): Promise<string[]> {
-  const ctx = new OffscreenCanvasRenderingContext2D(PAGE_W, PAGE_H, new RenderingContextSettings(true),
-    LengthMetricsUnit.PX);
-  const columns = questions.length <= MAX_ROWS ? 1 : 2;
-  const pages = Math.ceil(questions.length / (MAX_ROWS * columns));
-  const rows = Math.ceil(questions.length / (pages * columns));
-  const perPage = rows * columns;
-  const uris: string[] = [];
-  const packer = image.createImagePacker();
-  try {
-    for (let page = 0; page < pages; page++) {
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, PAGE_W, PAGE_H);
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#111111';
-      ctx.font = 'bold 60px sans-serif';
-      ctx.fillText(title, PAGE_W / 2, 166, PAGE_W - 240);
-      ctx.textAlign = 'left';
-      ctx.font = '38px sans-serif';
-      ctx.fillText('姓名 ______________      日期 ______________      用时 __________', 120, 288);
-      ctx.fillRect(120, 338, PAGE_W - 240, 3);
-      ctx.fillText(`第 ${page + 1} / ${pages} 页`, PAGE_W - 340, PAGE_H - 104);
-
-      const start = page * perPage;
-      const count = Math.min(perPage, questions.length - start);
-      for (let i = 0; i < count; i++) {
-        const question = questions[start + i];
-        const x = 120 + (i % columns) * 730;
-        const y = 454 + Math.floor(i / columns) * (1770 / rows);
-        ctx.font = '34px sans-serif';
-        ctx.fillStyle = '#666666';
-        ctx.fillText(`${start + i + 1}.`, x, y);
-        ctx.font = columns === 1 ? '60px sans-serif' : '46px sans-serif';
-        ctx.fillStyle = '#111111';
-        const blank = question.comparison ? '  ◯  ' : ' = （　　　）';
-        ctx.fillText(question.left + blank + question.right, x + 88, y, columns === 1 ? 1320 : 590);
-      }
-
-      const pixel = ctx.getPixelMap(0, 0, PAGE_W, PAGE_H);
-      try {
-        const path = `${dir}/口算练习-${page + 1}.png`;
-        Files.writeBytes(path, await packer.packToData(pixel, { format: 'image/png', quality: 100 }));
-        uris.push(fileUri.getUriFromPath(path));
-      } finally {
-        await pixel.release();
-      }
-    }
-  } finally {
-    await packer.release();
-  }
-  return uris;
+function exerciseLine(q: OralQuestion): string {
+  const blank = q.comparison ? ' ○ ' : (q.inline ? '（　）' : ' =（　）');
+  return q.left + blank + q.right;
 }
 
-/** 系统预览仍需读取缓存图片，等打印任务结束再清理本次题单。 */
-export async function printOralSheet(title: string, questions: OralQuestion[]): Promise<void> {
-  if (questions.length === 0) {
-    throw new Error('没有可打印的题目');
+function drawSheet(ctx: OffscreenCanvasRenderingContext2D, title: string, questions: OralQuestion[],
+  page: number, pages: number, columns: number): void {
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#111111';
+  ctx.font = 'bold 52px sans-serif';
+  ctx.fillText(title, 92, 126, 800);
+  ctx.font = '32px sans-serif';
+  ctx.fillText(`口算练习   共 ${questions.length} 题`, 92, 203);
+  ctx.fillText('姓名 __________     班级 __________', 950, 120);
+  ctx.fillText('用时 __________     得分 __________', 950, 200);
+  ctx.fillRect(92, 253, PAGE_W - 184, 2);
+  ctx.fillRect(92, PAGE_H - 150, PAGE_W - 184, 2);
+  ctx.fillText(`第 ${page + 1} / ${pages} 页`, PAGE_W - 310, PAGE_H - 82);
+
+  const start = page * ROWS * columns;
+  const count = Math.min(ROWS * columns, questions.length - start);
+  const cell = (PAGE_W - 184) / columns;
+  for (let i = 0; i < count; i++) {
+    const q = questions[start + i];
+    const x = 92 + (i % columns) * cell;
+    const y = 360 + Math.floor(i / columns) * 104;
+    if (q.hint) {
+      ctx.font = '24px sans-serif';
+      ctx.fillStyle = '#555555';
+      ctx.fillText(q.hint, x, y - 42, cell - 22);
+    }
+    ctx.font = '37px sans-serif';
+    ctx.fillStyle = '#111111';
+    ctx.fillText(exerciseLine(q), x, y, cell - 25);
   }
-  // 系统首次弹出打印服务授权时取消，部分设备不会发出任务取消事件。
+}
+
+// 预览、导出和打印共享这份画布快照，避免再次请求时换题。
+export async function renderOralSheet(title: string, questions: OralQuestion[]): Promise<string[]> {
   const root = `${AppEnv.cacheDir()}/oral-print`;
   for (const name of Files.listNames(root)) {
     const path = root + '/' + name;
@@ -77,19 +64,81 @@ export async function printOralSheet(title: string, questions: OralQuestion[]): 
         Files.remove(path);
       }
     } catch (e) {
-      // 旧任务可能刚好完成并移除了缓存。
+      // 系统可能已回收缓存文件。
     }
   }
-  const dir = `${root}/${Files.uuid()}`;
-  const cleanup = (): void => Files.remove(dir);
+  const dir = root + '/' + Files.uuid();
+  const ctx = new OffscreenCanvasRenderingContext2D(PAGE_W, PAGE_H, new RenderingContextSettings(true),
+    LengthMetricsUnit.PX);
+  const columns = questions.some((q: OralQuestion): boolean => exerciseLine(q).length > 17) ? 3 : 4;
+  const pages = Math.ceil(questions.length / (ROWS * columns));
+  const files: string[] = [];
+  const packer = image.createImagePacker();
   try {
-    const uris = await renderPages(dir, title, questions);
-    const task = await print.print(uris, AppEnv.ctx());
-    task.on('succeed', cleanup);
-    task.on('fail', cleanup);
-    task.on('cancel', cleanup);
+    for (let i = 0; i < pages; i++) {
+      drawSheet(ctx, title, questions, i, pages, columns);
+      const pixel = ctx.getPixelMap(0, 0, PAGE_W, PAGE_H);
+      try {
+        const path = `${dir}/${i + 1}.png`;
+        Files.writeBytes(path, await packer.packToData(pixel, { format: 'image/png', quality: 100 }));
+        files.push(path);
+      } finally {
+        await pixel.release();
+      }
+    }
+    return files;
   } catch (error) {
-    cleanup();
+    Files.remove(dir);
     throw error as Error;
+  } finally {
+    await packer.release();
   }
+}
+
+export async function printOralSheet(paths: string[]): Promise<void> {
+  await print.print(paths.map((path: string): string => fileUri.getUriFromPath(path)), AppEnv.ctx());
+}
+
+function createPdf(paths: string[], destination: string): void {
+  const doc = new pdfService.PdfDocument();
+  try {
+    if (!doc.createDocument(A4_W, A4_H)) {
+      throw new Error('无法创建练习卷');
+    }
+    for (let i = paths.length - 1; i >= 0; i--) {
+      const page = i === paths.length - 1 ? doc.getPage(0) : doc.insertBlankPage(0, A4_W, A4_H);
+      try {
+        page.addImageObject(paths[i], 0, 0, A4_W, A4_H);
+      } finally {
+        page.release();
+      }
+    }
+    if (!doc.saveDocument(destination)) {
+      throw new Error('保存 PDF 失败');
+    }
+  } finally {
+    doc.releaseDocument();
+  }
+}
+
+export async function shareOralSheet(title: string, paths: string[]): Promise<void> {
+  const filename = `口算练习-${title.replace(/[\\/:*?"<>|]/g, '-')}-${dateKey()}.pdf`;
+  const path = Files.parent(paths[0]) + '/' + filename;
+  if (!Files.exists(path)) {
+    try {
+      createPdf(paths, path);
+    } catch (error) {
+      Files.remove(path);
+      throw error as Error;
+    }
+  }
+  const data = new systemShare.SharedData({
+    utd: utd.UniformDataType.PDF,
+    uri: fileUri.getUriFromPath(path),
+    title: filename
+  });
+  await new systemShare.ShareController(data).show(AppEnv.ctx(), {
+    previewMode: systemShare.SharePreviewMode.DETAIL,
+    selectionMode: systemShare.SelectionMode.SINGLE
+  });
 }

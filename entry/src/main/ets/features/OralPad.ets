@@ -13,6 +13,7 @@ export struct OralPad {
   @Param elapsedMs: number = 0;
   @Param questionNo: number = 0;
   @Param comparison: boolean = false;
+  @Param operator: boolean = false;
   @Param digitCount: number = 1;
   @Param streak: number = 0;
   @Event onMode: (mode: PadMode) => void = () => {};
@@ -22,12 +23,14 @@ export struct OralPad {
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true));
   private ink: InkPoint[][] = [];
   private draft: InkPoint[][] = [];
+  private undone: InkPoint[][] = [];
   private finger: number = -1;
   private usingMouse: boolean = false;
   private readTimer: number = -1;
   private revision: number = 0;
   private typed: string = '';
   @Local hasInk: boolean = false;
+  @Local canRedo: boolean = false;
   @Local hint: string = '';
   @Local compact: boolean = false;
 
@@ -45,9 +48,12 @@ export struct OralPad {
     return this.mode === 'draft' ? this.draft : this.ink;
   }
 
+  private get keyboardVisible(): boolean {
+    return this.mode === 'keys' || (this.operator && this.mode !== 'draft');
+  }
+
   @Monitor('questionNo')
   nextQuestion(): void {
-    this.draft = [];
     this.ink = [];
     this.typed = '';
     this.refresh();
@@ -65,7 +71,7 @@ export struct OralPad {
     this.hasInk = this.lines.length > 0;
     this.paint();
     if (!this.paused && !this.locked) {
-      this.onPreview(this.mode === 'keys' ? this.typed : '');
+      this.onPreview(this.keyboardVisible ? this.typed : '');
       this.scheduleRead();
     }
   }
@@ -75,6 +81,8 @@ export struct OralPad {
     this.finger = -1;
     this.hint = '';
     if (this.mode === 'draft') {
+      this.undone = this.undone.concat(this.draft.reverse());
+      this.canRedo = this.undone.length > 0;
       this.draft = [];
     } else {
       this.ink = [];
@@ -82,6 +90,20 @@ export struct OralPad {
       this.onPreview('');
     }
     this.hasInk = false;
+    this.paint();
+  }
+
+  private editDraft(redo: boolean): void {
+    if (this.paused || this.locked || this.finger !== -1) {
+      return;
+    }
+    const line = redo ? this.undone.pop() : this.draft.pop();
+    if (line) {
+      const target = redo ? this.draft : this.undone;
+      target.push(line);
+    }
+    this.hasInk = this.draft.length > 0;
+    this.canRedo = this.undone.length > 0;
     this.paint();
   }
 
@@ -130,7 +152,7 @@ export struct OralPad {
   }
 
   private draw(event: TouchEvent): void {
-    if (this.paused || this.locked || this.mode === 'keys') {
+    if (this.paused || this.locked || this.keyboardVisible) {
       return;
     }
     if (event.type === TouchType.Cancel) {
@@ -173,6 +195,9 @@ export struct OralPad {
         if (this.lines[this.lines.length - 1].length < 2) {
           this.lines.pop();
           this.hasInk = this.lines.length > 0;
+        } else if (this.mode === 'draft') {
+          this.undone = [];
+          this.canRedo = false;
         }
         this.scheduleRead();
       }
@@ -180,7 +205,7 @@ export struct OralPad {
   }
 
   private scheduleRead(): void {
-    if (this.mode !== 'ink' || this.ink.length === 0) {
+    if (this.mode !== 'ink' || this.operator || this.ink.length === 0) {
       return;
     }
     const revision = this.revision;
@@ -223,20 +248,29 @@ export struct OralPad {
     }
     if (text === '删除') {
       this.typed = this.typed.slice(0, -1);
-    } else if (this.comparison) {
+    } else if (this.comparison || this.operator) {
       this.onAnswer(text, []);
       return;
-    } else if (this.typed.length < 5) {
+    } else if (this.typed.length < 6) {
       this.typed += text;
     }
     this.onPreview(this.typed);
   }
 
+  private get keys(): string[][] {
+    if (this.operator) {
+      return [['+', '-', '×', '÷']];
+    }
+    if (this.comparison) {
+      return [['<', '=', '>']];
+    }
+    return [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['删除', '0', '确定']];
+  }
+
   @Builder
   keyboard() {
     Column({ space: 8 }) {
-      ForEach(this.comparison ? [['<', '=', '>']] :
-        [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['删除', '0', '确定']], (row: string[]) => {
+      ForEach(this.keys, (row: string[]) => {
         Row({ space: 8 }) {
           ForEach(row, (key: string) => {
             Button(key, { type: ButtonType.Normal }).borderRadius(12)
@@ -258,17 +292,25 @@ export struct OralPad {
       Text(oralTime(this.elapsedMs)).fontColor(alpha(C.tone('oral_hint'), 0.78)).fontSize(15)
       Blank()
       if (this.mode === 'draft') {
-        Text('草稿').fontSize(15).fontWeight(W.bold).fontColor(C.tone('oral_hint'))
-        Blank()
+        Text('撤销').fontSize(15).fontColor(C.tone('oral_hint')).height(44).width(44)
+          .textAlign(TextAlign.Center).enabled(this.hasInk).opacity(this.hasInk ? 1 : 0.3)
+          .onClick(() => this.editDraft(false))
+        Text('重做').fontSize(15).fontColor(C.tone('oral_hint')).height(44).width(44)
+          .textAlign(TextAlign.Center).enabled(this.canRedo).opacity(this.canRedo ? 1 : 0.3)
+          .onClick(() => this.editDraft(true))
       }
-      if (this.hasInk && this.mode !== 'keys') {
+      if (this.hasInk && !this.keyboardVisible) {
         Text(this.mode === 'draft' ? '清空' : '重写').fontSize(14).fontColor(C.tone('oral_hint'))
           .height(44).padding({ left: 8, right: 8 }).onClick(() => this.resetInput())
       }
-      if (this.mode === 'keys') {
+      if (this.keyboardVisible) {
+        Text('草稿').fontSize(15).fontColor(C.tone('oral_hint')).height(44).width(44)
+          .textAlign(TextAlign.Center).onClick(() => this.onMode('draft'))
+      }
+      if (this.mode === 'keys' && !this.operator) {
         Text('手写').fontSize(15).fontColor(C.tone('oral_unit')).height(44)
           .onClick(() => this.onMode('ink'))
-      } else if (this.mode === 'ink') {
+      } else if (this.mode === 'ink' && !this.operator) {
         SymbolGlyph($r('sys.symbol.keyboard')).fontSize(20).fontColor([alpha(C.tone('oral_hint'), 0.68)])
           .padding(10).accessibilityText('键盘输入').onClick(() => this.onMode('keys'))
       }
@@ -278,7 +320,7 @@ export struct OralPad {
 
   build() {
     Stack() {
-      if (!this.hasInk && this.mode !== 'keys' && this.streak === 0) {
+      if (!this.hasInk && !this.keyboardVisible && this.streak === 0) {
         Text(this.mode === 'draft' ? '在这里打草稿' : '在这里手写答案')
           .fontSize(22).fontWeight(W.bold).fontColor(alpha(C.tone('oral_hint'), 0.18))
       }
@@ -291,8 +333,8 @@ export struct OralPad {
             this.addPoint(e.x, e.y);
           }
         })
-        .visibility(this.mode === 'keys' ? Visibility.Hidden : Visibility.Visible)
-      if (this.mode === 'keys' && this.streak === 0) {
+        .visibility(this.keyboardVisible ? Visibility.Hidden : Visibility.Visible)
+      if (this.keyboardVisible && this.streak === 0) {
         this.keyboard()
       }
       Column() {
@@ -302,7 +344,7 @@ export struct OralPad {
             .borderRadius(8).backgroundColor(C.surface)
         }
         Blank()
-        if (this.mode !== 'keys') {
+        if (!this.keyboardVisible) {
           Row() {
             Blank()
             Column({ space: 1 }) {

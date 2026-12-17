@@ -1,39 +1,43 @@
-import { C, F, W, alpha, ORAL_GREEN } from '../design/Theme';
-import { TitleBar } from '../components/Kit';
+import { C, F, W, alpha, mix, ORAL_GREEN, CONTENT_MAX_W } from '../design/Theme';
+import { ChunkyButton, DuoIcon, ModalCard, TitleBar } from '../components/Kit';
 import { Mascot } from '../components/Mascot';
-import { InkPoint } from '../domain/OralInk';
+import { dateString } from '../domain/Dates';
+import { InkBounds, InkPoint } from '../domain/OralInk';
+import { oralBookIndex, oralTopicTitle } from '../domain/OralMath';
+import { ParentLock } from '../services/ParentLock';
 import { LearnerStore } from '../stores/LearnerStore';
-import { OralHistory, OralRecord, OralResponse, oralAccuracy, oralTime, oralTopicTitle } from '../stores/OralHistory';
+import { OralHistory, OralRecord, OralResponse, oralAccuracy, oralTime } from '../stores/OralHistory';
+import { ParentGate } from './Family';
 import { AppRoute, Router } from './Router';
 
 @ComponentV2
 export struct OralResult {
   @Require @Param record: OralRecord;
-  @Param handwriting: InkPoint[][][] = [];
   @Event onAgain: () => void = () => {};
   @Event onClose: () => void = () => {};
+  @Local learnerName: string = '';
+  private unsubscribe: () => void = () => {};
 
-  // 将本轮答题时的笔画等比缩到答题卡的格子里。
+  aboutToAppear(): void {
+    this.learnerName = LearnerStore.shared.active.name;
+    this.unsubscribe = LearnerStore.shared.onChange(() => {
+      this.learnerName = LearnerStore.shared.active.name;
+    });
+  }
+
+  aboutToDisappear(): void {
+    this.unsubscribe();
+  }
+
   private thumbnail(strokes: InkPoint[][]): string {
-    let left = Infinity;
-    let right = -Infinity;
-    let top = Infinity;
-    let bottom = -Infinity;
-    for (const line of strokes) {
-      for (const p of line) {
-        left = Math.min(left, p.x);
-        right = Math.max(right, p.x);
-        top = Math.min(top, p.y);
-        bottom = Math.max(bottom, p.y);
-      }
-    }
+    const box = new InkBounds(strokes);
     const px = this.getUIContext().vp2px(1);
-    const scale = Math.min(26 / Math.max(1, right - left), 19 / Math.max(1, bottom - top));
+    const scale = Math.min(26 / Math.max(1, box.width), 19 / Math.max(1, box.height));
     const path: string[] = [];
     for (const line of strokes) {
       for (let i = 0; i < line.length; i++) {
-        const x = (15 + (line[i].x - (left + right) / 2) * scale) * px;
-        const y = (11 + (line[i].y - (top + bottom) / 2) * scale) * px;
+        const x = (15 + (line[i].x - (box.left + box.right) / 2) * scale) * px;
+        const y = (11 + (line[i].y - (box.top + box.bottom) / 2) * scale) * px;
         path.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`);
       }
     }
@@ -50,14 +54,19 @@ export struct OralResult {
   }
 
   @Builder
-  answer(a: OralResponse, i: number) {
+  answer(a: OralResponse) {
     Column() {
+      if (a.question.hint) {
+        Text(a.question.hint).fontSize(11).fontColor(C.tone('oral_hint'))
+      }
       Row({ space: 3 }) {
-        Text(a.question.left + (a.question.comparison ? '' : ' ='))
-          .maxLines(1).minFontSize(9).maxFontSize(16).fontWeight(W.medium).fontColor(C.tone('oral_ink')).flexShrink(1)
+        if (a.question.left.length > 0) {
+          Text(a.question.left + (a.question.comparison || a.question.inline ? '' : ' ='))
+            .maxLines(1).minFontSize(10).maxFontSize(16).fontWeight(W.medium).fontColor(C.tone('oral_ink')).flexShrink(1)
+        }
         Stack() {
-          if (this.handwriting[i]?.length > 0) {
-            Path().commands(this.thumbnail(this.handwriting[i])).width(30).height(23)
+          if (a.ink && a.ink.length > 0) {
+            Path().commands(this.thumbnail(a.ink)).width(30).height(23)
               .stroke(C.tone('oral_hint')).strokeWidth(0.9).fill(Color.Transparent)
               .strokeLineJoin(LineJoinStyle.Round).strokeLineCap(LineCapStyle.Round)
           } else {
@@ -69,18 +78,20 @@ export struct OralResult {
               .fontColor([ORAL_GREEN]).translate({ y: 11 })
           }
         }
-        .width(a.value.length > 3 || a.question.answer.length > 3 ? 36 : 30).height(27)
+        .width(a.question.answer.length > 3 ? 48 : 30).height(27)
         .backgroundColor(C.tone('oral_paper')).borderRadius(5)
         if (a.question.right.length > 0) {
-          Text(a.question.right).fontSize(15).fontWeight(W.medium).fontColor(C.tone('oral_ink'))
+          Text(a.question.right).maxLines(1).minFontSize(10).maxFontSize(16).fontWeight(W.medium)
+            .fontColor(C.tone('oral_ink')).flexShrink(1)
         }
       }.width('100%').justifyContent(FlexAlign.Center)
       if (a.value === '') {
         Text('已跳过').fontSize(10).fontColor(C.tone('option_wrong_ink'))
       }
     }
-    .width('100%').height(50).justifyContent(FlexAlign.Center).accessibilityGroup(true)
-    .accessibilityText(a.question.left + (a.question.comparison ? '' : '等于') + a.question.answer +
+    .width('100%').height(a.question.hint ? 66 : 50).justifyContent(FlexAlign.Center).accessibilityGroup(true)
+    .accessibilityText((a.question.hint ?? '') + a.question.left +
+      (a.question.comparison || a.question.inline ? '' : '等于') + a.question.answer +
       a.question.right + (a.value ? '，正确' : '，已跳过'))
   }
 
@@ -88,7 +99,7 @@ export struct OralResult {
   card() {
     Stack({ alignContent: Alignment.Top }) {
       Column() {
-        Text(LearnerStore.shared.active.name).fontSize(15).fontColor(C.tone('oral_hint')).maxLines(1)
+        Text(this.learnerName).fontSize(15).fontColor(C.tone('oral_hint')).maxLines(1)
         Text(oralAccuracy(this.record) === '100%' ? '全对，太厉害了！' : '练习完成，继续加油！')
           .fontSize(F.heading).fontWeight(W.bold).fontColor(C.tone('oral_ink')).margin({ top: 6 })
         Row() {
@@ -106,9 +117,9 @@ export struct OralResult {
           Text(this.record.date).fontSize(13).fontColor(C.tone('oral_hint'))
         }.width('100%').margin({ bottom: 14 })
         GridRow({ columns: 2, gutter: { x: 10, y: 2 } }) {
-          ForEach(this.record.answers, (a: OralResponse, i: number) => {
-            GridCol() {
-              this.answer(a, i)
+          ForEach(this.record.answers, (a: OralResponse) => {
+            GridCol({ span: a.question.left.length + a.question.right.length > 14 ? 2 : 1 }) {
+              this.answer(a)
             }
           }, (_a: OralResponse, i: number) => i.toString())
         }
@@ -120,7 +131,7 @@ export struct OralResult {
         Mascot({ mood: 'proud', sz: 88, illustrated: false, still: true })
       }.width(100).height(100).borderRadius(50).backgroundColor('#A9D5D8').clip(true)
     }
-    .width('100%')
+    .constraintSize({ maxWidth: CONTENT_MAX_W }).width('100%')
   }
 
   build() {
@@ -130,7 +141,8 @@ export struct OralResult {
           this.card()
         }.width('100%').layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off)
         Button('再练一次', { type: ButtonType.Normal }).fontSize(17).fontWeight(W.bold)
-          .width('100%').height(54).backgroundColor(ORAL_GREEN).fontColor(Color.White)
+          .constraintSize({ maxWidth: CONTENT_MAX_W }).width('100%').height(54)
+          .backgroundColor(ORAL_GREEN).fontColor(Color.White)
           .borderRadius(14).onClick(() => this.onAgain())
       }
       .width('100%').height('100%').padding({ left: 16, right: 16, top: 14, bottom: 20 })
@@ -145,23 +157,24 @@ export struct OralResult {
 export struct OralHistoryPage {
   @Local records: OralRecord[] = [];
   @Local selected: OralRecord | null = null;
+  @Local managing: boolean = false;
+  @Local marked: number[] = [];
+  @Local confirming: boolean = false;
+  @Local gateReason: string = '';
+  private gateAction: (() => void) | null = null;
+  private learnerId: string = '';
   private unsubscribe: () => void = () => {};
   private unsubscribeBack: () => void = () => {};
 
   aboutToAppear(): void {
-    this.records = OralHistory.read(LearnerStore.shared.activeId);
+    this.learnerId = LearnerStore.shared.activeId;
+    this.records = OralHistory.read(this.learnerId);
     this.unsubscribe = Router.shared.onChange(() => {
       if (Router.shared.top?.name === 'oralHistory') {
-        this.records = OralHistory.read(LearnerStore.shared.activeId);
+        this.records = OralHistory.read(this.learnerId);
       }
     });
-    this.unsubscribeBack = Router.shared.interceptBack((): boolean => {
-      if (Router.shared.top?.name !== 'oralHistory' || this.selected === null) {
-        return false;
-      }
-      this.selected = null;
-      return true;
-    });
+    this.unsubscribeBack = Router.shared.interceptBack((): boolean => this.back());
   }
 
   aboutToDisappear(): void {
@@ -169,40 +182,184 @@ export struct OralHistoryPage {
     this.unsubscribeBack();
   }
 
+  private back(): boolean {
+    if (Router.shared.top?.name !== 'oralHistory') {
+      return false;
+    }
+    if (this.gateReason.length > 0) {
+      this.gateAction = null;
+      this.gateReason = '';
+    } else if (this.confirming) {
+      this.confirming = false;
+    } else if (this.managing) {
+      this.managing = false;
+      this.marked = [];
+    } else if (this.selected !== null) {
+      this.selected = null;
+    } else {
+      return false;
+    }
+    return true;
+  }
+
   private repeat(record: OralRecord): void {
     this.selected = null;
-    Router.shared.push(AppRoute.oralRun(record.topicId, record.answers.length));
+    Router.shared.push(AppRoute.oralRun(record.topicId, record.answers.length,
+      record.title ?? oralTopicTitle(record.topicId), record.book ?? oralBookIndex(record.topicId)));
+  }
+
+  private guard(action: () => void): void {
+    if (ParentLock.isUnlocked()) {
+      action();
+      return;
+    }
+    this.gateAction = action;
+    this.gateReason = '删除练习记录需要家长确认';
+  }
+
+  private remove(): void {
+    this.confirming = false;
+    this.guard(() => {
+      if (this.learnerId !== LearnerStore.shared.activeId || this.marked.length === 0) {
+        return;
+      }
+      try {
+        this.records = OralHistory.removeSelected(this.learnerId, this.records, this.marked);
+      } catch (e) {
+        this.records = OralHistory.read(this.learnerId);
+        this.getUIContext().getPromptAction().showToast({ message: '未能删除，请重新选择练习记录' });
+      }
+      this.managing = false;
+      this.marked = [];
+    });
+  }
+
+  private open(index: number): void {
+    if (!this.managing) {
+      this.selected = this.records[index];
+      return;
+    }
+    this.marked = this.marked.includes(index) ?
+      this.marked.filter((i: number): boolean => i !== index) : this.marked.concat([index]);
+  }
+
+  private dayLabel(day: string): string {
+    const key = day.replace(/\./g, '-');
+    if (key === dateString(0)) {
+      return '今天';
+    }
+    return key === dateString(-1) ? '昨天' : day;
+  }
+
+  @Builder
+  recordTile(record: OralRecord, index: number) {
+    Column({ space: 5 }) {
+      Text(record.title ?? oralTopicTitle(record.topicId)).fontSize(16).fontWeight(W.bold)
+        .fontColor(C.tone('oral_ink')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        .height(44).width('100%').textAlign(TextAlign.Start)
+      Text('正确率 ' + oralAccuracy(record)).fontSize(14).fontColor(C.tone('oral_ink'))
+      Text('用时 ' + oralTime(record.elapsedMs)).fontSize(14).fontColor(C.tone('oral_ink'))
+      Row({ space: 6 }) {
+        Text(`共 ${record.answers.length} 题`).fontSize(13).fontColor(C.tone('oral_hint'))
+        Blank()
+        if (this.managing) {
+          Stack() {
+            if (this.marked.includes(index)) {
+              SymbolGlyph($r('sys.symbol.checkmark')).fontSize(15).fontColor([Color.White])
+            }
+          }
+          .width(22).height(22).borderRadius(11)
+          .backgroundColor(this.marked.includes(index) ? ORAL_GREEN : C.surface)
+          .border({ width: 1, color: this.marked.includes(index) ? ORAL_GREEN : C.tone('oral_hint') })
+        } else if (record.time) {
+          Text(record.time).fontSize(13).fontColor(C.tone('oral_hint'))
+        }
+      }.width('100%').height(26).margin({ top: 16 })
+    }
+    .alignItems(HorizontalAlign.Start).width('100%').padding({ left: 12, right: 12, top: 12, bottom: 8 })
+    .linearGradient({ angle: 180, colors: [[mix('#71DBF5', C.surface, 0.23), 0], [C.surface, 0.93]] })
+    .border({ width: 2, radius: 15, color: this.marked.includes(index) ? ORAL_GREEN : Color.Transparent })
+    .accessibilityGroup(true).accessibilitySelected(this.marked.includes(index))
+    .onClick(() => this.open(index))
+  }
+
+  @Builder
+  history() {
+    Column() {
+      TitleBar({ title: this.managing ? '选择练习记录' : '练习记录', barColor: C.tone('oral_paper'),
+        onBack: () => Router.shared.handleBack() }) {
+        if (this.managing) {
+          Text('取消').fontSize(15).fontColor(C.tone('oral_hint')).padding(10).onClick(() => this.back())
+        } else if (this.records.length > 0) {
+          Stack() {
+            DuoIcon({ name: 'trash', sz: 21, color: C.tone('oral_hint') })
+          }.width(44).height(44).accessibilityText('删除练习记录')
+          .onClick(() => this.guard(() => { this.managing = true; }))
+        }
+      }
+      if (this.records.length === 0) {
+        Text('完成一次口算练习后，就能在这里查看答题卡')
+          .fontSize(15).fontColor(C.tone('oral_hint')).textAlign(TextAlign.Center)
+          .layoutWeight(1).padding(24)
+      } else {
+        Scroll() {
+          GridRow({ columns: 2, gutter: 12 }) {
+            ForEach(this.records, (r: OralRecord, i: number) => {
+              if (i === 0 || r.date !== this.records[i - 1].date) {
+                GridCol({ span: 2 }) {
+                  Text(this.dayLabel(r.date)).fontSize(14).fontWeight(W.medium)
+                    .fontColor(C.tone('oral_hint')).margin({ top: 6 })
+                }
+              }
+              GridCol() {
+                this.recordTile(r, i)
+              }
+            }, (r: OralRecord, i: number) => `${i}-${r.topicId}-${r.date}-${r.time}-${r.elapsedMs}`)
+          }.constraintSize({ maxWidth: CONTENT_MAX_W }).width('100%').padding(14)
+        }.width('100%').layoutWeight(1).align(Alignment.Top)
+        if (this.managing) {
+          Button(this.marked.length > 0 ? `删除所选（${this.marked.length}）` : '删除所选', { type: ButtonType.Normal })
+            .backgroundColor(C.danger).fontColor(Color.White).enabled(this.marked.length > 0)
+            .width('90%').height(48).borderRadius(14).margin({ top: 8, bottom: 16 })
+            .onClick(() => { this.confirming = true; })
+        }
+      }
+    }
+    .width('100%').height('100%')
+    .accessibilityLevel(this.confirming || this.gateReason.length > 0 ? 'no-hide-descendants' : 'auto')
   }
 
   build() {
-    Column() {
+    Stack() {
       if (this.selected !== null) {
-        OralResult({ record: this.selected, onClose: () => { this.selected = null; },
+        OralResult({ record: this.selected, onClose: () => this.back(),
           onAgain: () => this.repeat(this.selected as OralRecord) })
       } else {
-        TitleBar({ title: '练习记录', barColor: C.tone('oral_paper'), onBack: () => Router.shared.pop() })
-        if (this.records.length === 0) {
-          Text('完成一次口算练习后，就能在这里查看答题卡')
-            .fontSize(15).fontColor(C.tone('oral_hint')).textAlign(TextAlign.Center)
-            .layoutWeight(1).padding(24)
-        } else {
-          Scroll() {
-            Column({ space: 10 }) {
-              ForEach(this.records, (r: OralRecord) => {
-                Row({ space: 12 }) {
-                  Column({ space: 6 }) {
-                    Text(oralTopicTitle(r.topicId)).fontSize(17).fontWeight(W.bold).fontColor(C.tone('oral_ink'))
-                    Text(`${r.date}    ${r.answers.length} 题    用时 ${oralTime(r.elapsedMs)}`)
-                      .fontSize(13).fontColor(C.tone('oral_hint'))
-                  }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-                  Text(oralAccuracy(r)).fontSize(17).fontColor(C.tone('oral_unit')).fontWeight(W.bold)
-                  SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([C.tone('oral_hint')])
-                }.width('100%').padding(16).borderRadius(15).backgroundColor(C.surface)
-                .onClick(() => { this.selected = r; })
-              }, (r: OralRecord, i: number) => `${i}-${r.topicId}-${r.date}-${r.elapsedMs}`)
-            }.width('100%').padding(14)
-          }.layoutWeight(1).align(Alignment.Top)
+        this.history()
+      }
+      if (this.confirming) {
+        ModalCard({ onBackdrop: () => this.back() }) {
+          Text(`删除这 ${this.marked.length} 条练习记录？`)
+            .fontSize(F.heading).fontWeight(W.heavy).fontColor(C.ink)
+          Text('所选答题卡和手写笔迹将从本机永久删除。')
+            .fontSize(F.caption).fontColor(C.inkMuted).textAlign(TextAlign.Center)
+          ChunkyButton({ label: '确认删除', variant: 'danger', onTap: () => this.remove() })
+          ChunkyButton({ label: '取消', variant: 'ghost', onTap: () => this.back() })
         }
+      }
+      if (this.gateReason.length > 0) {
+        ParentGate({
+          reason: this.gateReason,
+          onUnlocked: () => {
+            const action = this.gateAction;
+            this.gateAction = null;
+            this.gateReason = '';
+            if (action !== null) {
+              action();
+            }
+          },
+          onCancel: () => this.back()
+        })
       }
     }.width('100%').height('100%').backgroundColor(C.tone('oral_paper'))
   }

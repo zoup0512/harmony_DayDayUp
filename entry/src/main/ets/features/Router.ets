@@ -13,16 +13,20 @@ export class AppRoute {
   unitNumber: number = 0;
   grade: number = 0;
   questionCount: number = 0;
+  oralTitle: string = '';
+  oralBook: number = 4;
   result: LessonRunResult | null = null;
 
   constructor(name: RouteName) {
     this.name = name;
   }
 
-  static oralRun(topicId: string, count: number): AppRoute {
+  static oralRun(topicId: string, count: number, title: string, book: number): AppRoute {
     const route = new AppRoute('oralRun');
     route.itemId = topicId;
     route.questionCount = count;
+    route.oralTitle = title;
+    route.oralBook = book;
     return route;
   }
 

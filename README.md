@@ -19,6 +19,19 @@ scripts/errors.sh           # 构建并只打印 ArkTS 编译错误（排查用�
 产物为未签名 debug HAP。真机安装请在 DevEco Studio 中
 File › Project Structure › Signing Configs 勾选自动签名后运行。
 
+## 口算练习
+
+「工具 → 口算练习」通过 `AssetDownloader.shared.siteBaseURL` 下的 `/api/oral/v1/` 读取目录和整组题目。学生站部署步骤见主仓库 `docs/docker.md`。手写识别、判题和按孩子保存的答题卡都在设备上完成。
+
+真机调试时，在主仓库执行 `npm run oral`，再在已连接的调试设备上运行以下命令。重新打开口算页面即可从电脑取题。
+
+```powershell
+hdc rport tcp:8182 tcp:8182
+hdc shell -b com.razor.h.study touch data/storage/el2/base/haps/entry/cache/oral-local
+```
+
+切回学生站时执行 `hdc shell -b com.razor.h.study rm data/storage/el2/base/haps/entry/cache/oral-local` 和 `hdc fport rm tcp:8182 tcp:8182`。发布版始终使用学生站。
+
 ## 目录
 
 ```
